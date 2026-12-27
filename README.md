@@ -13,7 +13,7 @@ and runs locally in Docker.
 | Event producer | Simulates shoppers, including late and broken events | Done |
 | Infrastructure | Kafka, a Spark cluster with two workers, CI | Done |
 | Bronze | Validates events and sets bad ones aside with a reason | Done |
-| Silver | Groups each shopper's events into sessions | Planned |
+| Silver | Groups each shopper's events into sessions and flags abandoned carts | Done |
 | Gold and alerts | Conversion metrics and abandoned-cart alerts | Planned |
 | Performance tuning | Skewed traffic, backpressure, file compaction | Planned |
 | Monitoring and dashboard | Grafana and Streamlit | Planned |
@@ -26,7 +26,7 @@ flowchart LR
     K --> B[Bronze job]
     B -->|valid| E[(Bronze events)]
     B -->|rejected| D[(Dead-letter table)]
-    E -.-> S[Silver sessions]
+    E --> S[Silver sessions]
     S -.-> G[(Gold metrics)]
     S -.-> A[(Kafka<br/>abandoned_carts)]
     G -.-> U[Dashboard]
@@ -41,8 +41,11 @@ Dotted lines are planned.
   2%. Rejected events keep their original text and a reason, so they can be investigated.
 - **Broken JSON is caught reliably.** Spark does not return null for JSON it cannot parse, so a simple
   null check lets bad events through. The parser uses Spark's corrupt-record column instead.
-- **Restarts don't lose or duplicate events.** I killed the Bronze job three times in the middle of a batch.
-  All 3,473 events in Kafka ended up in Bronze exactly once.
+- **Restarts don't lose or duplicate data.** Each job was killed three times in the middle of a batch. All
+  3,473 test events reached Bronze exactly once, and all 177 finished Silver sessions matched a separate
+  recalculation from Bronze.
+- **Late events still count.** A session stays open long enough for a delayed purchase to arrive, so that
+  shopper is not reported as having abandoned the cart.
 - **Transformations are testable.** They are kept apart from Kafka and storage code, so CI tests them
   without a running cluster.
 - **One Docker image for every Python and Spark service.** The driver and workers always run the same
@@ -70,7 +73,17 @@ See the simulated events arriving in Kafka:
 docker compose exec kafka /opt/kafka/bin/kafka-console-consumer.sh --bootstrap-server kafka:9092 --topic clickstream_events --max-messages 5
 ```
 
-The Spark cluster page is at <http://localhost:8080>. To stop everything:
+The Spark cluster page is at <http://localhost:8080>, and the Silver job's page is at
+<http://localhost:4041>.
+
+A session normally closes about 25 minutes after the shopper's last click. To see results sooner, use demo
+mode, where it takes about 90 seconds:
+
+```bash
+docker compose -f docker-compose.yml -f docker-compose.demo.yml up -d
+```
+
+To stop everything:
 
 ```bash
 docker compose stop
@@ -91,7 +104,7 @@ uv run pytest -v
 | Path | Contents |
 |---|---|
 | `producer/` | Shopper simulator |
-| `spark_jobs/` | Event schema, transformations and the Bronze streaming job |
+| `spark_jobs/` | Schemas, transformations and the streaming jobs |
 | `seed/` | Product catalog |
 | `tests/` | Unit tests |
 | `docs/` | Design decisions |

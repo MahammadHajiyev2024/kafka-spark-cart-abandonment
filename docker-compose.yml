@@ -135,7 +135,40 @@ services:
       - "4040:4040"
     volumes:
       - lakehouse:/app/lakehouse
-    restart: on-failure
+    # Healthy once the events table exists, so Silver does not start before there is one to read.
+    healthcheck:
+      test: ["CMD-SHELL", "ls $${LAKEHOUSE_ROOT:-/app/lakehouse}/bronze/events/_delta_log/*.json"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+
+  silver-job:
+    build:
+      context: .
+      dockerfile: Dockerfile.app
+    image: clickstream-app:latest
+    container_name: silver-job
+    hostname: silver-job
+    depends_on:
+      bronze-ingest:
+        condition: service_healthy
+    command:
+      - /opt/spark/bin/spark-submit
+      - --master
+      - spark://spark-master:7077
+      - --packages
+      - io.delta:delta-spark_4.1_2.13:4.4.1
+      - --conf
+      - spark.jars.ivy=/opt/spark/.ivy2
+      - --conf
+      - spark.driver.host=silver-job
+      - --conf
+      - spark.cores.max=1
+      - spark_jobs/silver_job.py
+    ports:
+      - "4041:4040"
+    volumes:
+      - lakehouse:/app/lakehouse
 
 # Kept together on purpose: Spark's checkpoints store Kafka offsets, so losing only one of these
 # volumes leaves the checkpoints pointing at offsets that no longer exist.

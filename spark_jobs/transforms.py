@@ -91,8 +91,12 @@ def _items_left_in_cart(cart_events: Column) -> Column:
     )
 
 
-def sessionize(events: DataFrame, gap: str, watermark: str) -> DataFrame:
-    """One row per visit. On a stream, a row appears once the watermark passes last click + gap."""
+def sessionize(events: DataFrame, gap: str) -> DataFrame:
+    """One row per visit.
+
+    A stream needs a watermark on event_time first; a row then appears once the watermark passes
+    the last click plus the gap.
+    """
 
     def count_of(event_type: str) -> Column:
         return F.count_if(F.col("event_type") == event_type)
@@ -102,8 +106,7 @@ def sessionize(events: DataFrame, gap: str, watermark: str) -> DataFrame:
         F.struct("event_time", "event_type", "product_id", "unit_price"),
     )
     grouped = (
-        events.withWatermark("event_time", watermark)
-        .groupBy("user_id", F.session_window("event_time", gap).alias("session"))
+        events.groupBy("user_id", F.session_window("event_time", gap).alias("session"))
         .agg(
             F.max("event_time").alias("session_end"),
             count_of("page_view").alias("page_views"),

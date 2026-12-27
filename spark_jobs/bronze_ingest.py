@@ -8,20 +8,8 @@ is that Kafka is read twice, which is cheap here.
 import config
 from pyspark.sql import DataFrame, SparkSession
 from pyspark.sql import functions as F
-from pyspark.sql.streaming import StreamingQuery
+from streaming import append_to_delta, build_spark
 from transforms import dead_letters, parse_events, valid_events
-
-
-def build_spark() -> SparkSession:
-    return (
-        SparkSession.builder.appName("bronze_ingest")
-        .config("spark.sql.extensions", "io.delta.sql.DeltaSparkSessionExtension")
-        .config(
-            "spark.sql.catalog.spark_catalog", "org.apache.spark.sql.delta.catalog.DeltaCatalog"
-        )
-        .config("spark.sql.session.timeZone", "UTC")
-        .getOrCreate()
-    )
 
 
 def read_kafka(spark: SparkSession) -> DataFrame:
@@ -36,26 +24,16 @@ def read_kafka(spark: SparkSession) -> DataFrame:
     )
 
 
-def append_to_delta(df: DataFrame, path: str, name: str) -> StreamingQuery:
-    return (
-        df.withColumn("ingested_at", F.current_timestamp())
-        .writeStream.format("delta")
-        .queryName(name)
-        .outputMode("append")
-        .option("checkpointLocation", f"{config.CHECKPOINT_ROOT}/{name}")
-        .trigger(processingTime=config.TRIGGER_INTERVAL)
-        .start(path)
-    )
-
-
 def main() -> None:
-    spark = build_spark()
+    spark = build_spark("bronze_ingest")
     parsed = parse_events(read_kafka(spark))
+    events = valid_events(parsed).withColumn("ingested_at", F.current_timestamp())
+    rejected = dead_letters(parsed).withColumn("ingested_at", F.current_timestamp())
 
-    append_to_delta(valid_events(parsed), config.BRONZE_EVENTS_PATH, "bronze_events")
-    append_to_delta(dead_letters(parsed), config.BRONZE_DLQ_PATH, "bronze_dlq")
+    append_to_delta(events, config.BRONZE_EVENTS_PATH, "bronze_events")
+    append_to_delta(rejected, config.BRONZE_DLQ_PATH, "bronze_dlq")
 
-    # Raises if either query fails, so the container exits and Docker restarts the whole job.
+    # Raises if either query fails, so the container exits instead of running half-working.
     spark.streams.awaitAnyTermination()
 
 
