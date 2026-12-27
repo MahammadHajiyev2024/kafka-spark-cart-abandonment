@@ -15,6 +15,7 @@ dev = [
     "ruff==0.14.9",
 ]
 dashboard = [
+    "confluent-kafka==2.15.1",
     "streamlit==1.66.1",
     "deltalake==1.2.1",
     "pandas==3.0.5",
