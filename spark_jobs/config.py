@@ -15,6 +15,8 @@ SILVER_SESSIONS_PATH = f"{LAKEHOUSE_ROOT}/silver/sessions"
 GOLD_FUNNEL_PATH = f"{LAKEHOUSE_ROOT}/gold/funnel_metrics"
 CHECKPOINT_ROOT = f"{LAKEHOUSE_ROOT}/_checkpoints"
 
+METRICS_PORT = int(os.environ.get("METRICS_PORT", "9108"))
+
 # Upper bound per micro-batch, so catching up on a backlog does not become one huge batch.
 MAX_OFFSETS_PER_TRIGGER = int(os.environ.get("MAX_OFFSETS_PER_TRIGGER", "10000"))
 TRIGGER_INTERVAL = os.environ.get("TRIGGER_INTERVAL", "10 seconds")

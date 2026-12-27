@@ -20,7 +20,7 @@ and runs locally in Docker.
 | Gold metrics | Hourly conversion and abandonment by category | Done |
 | Performance tuning | Skewed traffic, backpressure, file compaction | Done |
 | Dashboard | Live conversion rates, cart values and alerts | Done |
-| Monitoring | Prometheus and Grafana | Planned |
+| Monitoring | Batch times and Kafka backlog in Prometheus and Grafana | Done |
 
 ## Architecture
 
@@ -62,7 +62,7 @@ The reasoning and trade-offs are in [docs/decisions.md](docs/decisions.md).
 
 ## Tech Stack
 
-Kafka 4.2.0 (KRaft) · Spark 4.1.4 · Delta Lake 4.4.1 · Streamlit · Python 3.12 · Docker Compose · uv · pytest ·
+Kafka 4.2.0 (KRaft) · Spark 4.1.4 · Delta Lake 4.4.1 · Streamlit · Prometheus · Grafana · Python 3.12 · Docker Compose · uv · pytest ·
 Ruff · GitHub Actions
 
 ## Run It
@@ -110,6 +110,27 @@ docker compose run --rm optimize-tables
 
 For the demo tables, add the same two `-f` options as above.
 
+## Monitoring
+
+![Grafana page where the number of waiting events climbs and then drops](docs/images/monitoring.png)
+
+Here the Bronze job was stopped for about 90 seconds. Unread events piled up in Kafka, and Bronze caught up
+after its restart without losing any.
+
+Monitoring is optional and uses about 300 MB of memory:
+
+```bash
+docker compose --profile monitoring up -d
+```
+
+Open Grafana at <http://localhost:3000>. No login is needed, and it only accepts connections from your own
+computer. Stop everything with the same option, because a plain `docker compose stop` leaves the monitoring
+running:
+
+```bash
+docker compose --profile monitoring stop
+```
+
 ## Run the Tests
 
 You need [uv](https://docs.astral.sh/uv/) and Java 17.
@@ -127,6 +148,7 @@ uv run pytest -v
 | `producer/` | Shopper simulator |
 | `spark_jobs/` | Schemas, transformations and the streaming jobs |
 | `dashboard/` | Streamlit dashboard |
+| `observability/` | Prometheus settings and Grafana pages |
 | `seed/` | Product catalog |
 | `tests/` | Unit tests |
 | `docs/` | Design decisions |
