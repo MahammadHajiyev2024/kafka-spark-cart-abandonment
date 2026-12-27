@@ -256,3 +256,21 @@ could fail once a later run deletes them, so the streaming jobs should catch up 
 caught up in about 75 seconds. No event was lost or duplicated.
 
 **Trade-off:** the limit covers Kafka only. Silver reads whole Bronze files, and took 19,604 events in one batch.
+
+## 18. Each Spark Job Publishes Its Own Metrics
+
+**Status:** in use, optional
+
+**Problem:** a slow batch or a stalled Kafka could only be found by searching logs. The usual Kafka exporter
+cannot show how far Spark is behind, because Spark keeps its position in its checkpoints and not in Kafka.
+
+**Decision:** a listener in each job copies Spark's report on every batch to a small page that Prometheus
+reads. The exporter only supplies Kafka's newest position. The backlog is the difference between the two, so
+it keeps counting while Bronze is stopped.
+
+**Test:** Bronze was stopped for about 90 seconds. The backlog rose from about 100 to about 1,600 events, then returned to
+normal once Bronze had finished its first batches. All 107,796 events were stored exactly once, and all 13,139
+closed sessions matched a separate recalculation.
+
+**Trade-off:** the charts show problems, but nobody is notified. A stream without new data keeps showing the
+duration of its last batch.
