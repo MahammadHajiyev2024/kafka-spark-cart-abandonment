@@ -2,6 +2,7 @@
 
 import config
 from delta.tables import DeltaTable
+from monitoring import start_monitoring
 from pyspark.sql import DataFrame, SparkSession
 from pyspark.sql.streaming import StreamingQuery
 from streaming import build_spark
@@ -51,6 +52,7 @@ def upsert_metrics(spark: SparkSession, metrics: DataFrame, path: str, name: str
 
 def main() -> None:
     spark = build_spark("gold_job")
+    start_monitoring(spark)
     sessions = spark.readStream.format("delta").load(config.SILVER_SESSIONS_PATH)
 
     send_to_kafka(build_alerts(sessions), config.ALERTS_TOPIC, "abandoned_cart_alerts")
