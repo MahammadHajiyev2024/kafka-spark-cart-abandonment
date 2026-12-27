@@ -6,6 +6,7 @@ is that Kafka is read twice, which is cheap here.
 """
 
 import config
+from monitoring import start_monitoring
 from pyspark.sql import DataFrame, SparkSession
 from pyspark.sql import functions as F
 from streaming import append_to_delta, build_spark
@@ -26,6 +27,7 @@ def read_kafka(spark: SparkSession) -> DataFrame:
 
 def main() -> None:
     spark = build_spark("bronze_ingest")
+    start_monitoring(spark)
     parsed = parse_events(read_kafka(spark))
     events = valid_events(parsed).withColumn("ingested_at", F.current_timestamp())
     rejected = dead_letters(parsed).withColumn("ingested_at", F.current_timestamp())

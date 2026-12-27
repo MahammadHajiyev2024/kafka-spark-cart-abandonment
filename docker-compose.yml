@@ -255,8 +255,57 @@ services:
     volumes:
       - lakehouse:/app/lakehouse:ro
 
+  # Monitoring is optional, because it needs memory of its own:
+  #   docker compose --profile monitoring up -d
+  # A plain `docker compose stop` leaves these running, so stop with the same option.
+  kafka-exporter:
+    profiles: ["monitoring"]
+    image: danielqsj/kafka-exporter:v1.12.0
+    container_name: kafka-exporter
+    mem_limit: 64m
+    depends_on:
+      kafka:
+        condition: service_healthy
+    command: ["--kafka.server=kafka:9092", "--kafka.version=4.0.0"]
+
+  prometheus:
+    profiles: ["monitoring"]
+    image: prom/prometheus:v3.17.0
+    container_name: prometheus
+    mem_limit: 192m
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.path=/prometheus
+      - --storage.tsdb.retention.time=3d
+    ports:
+      - "127.0.0.1:9090:9090"
+    volumes:
+      - ./observability/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - prometheus-data:/prometheus
+
+  # Anyone who can open the page may view it, so the port is only open to this computer.
+  grafana:
+    profiles: ["monitoring"]
+    image: grafana/grafana:13.3.4
+    container_name: grafana
+    mem_limit: 320m
+    environment:
+      GF_AUTH_ANONYMOUS_ENABLED: "true"
+      GF_AUTH_DISABLE_LOGIN_FORM: "true"
+      GF_ANALYTICS_REPORTING_ENABLED: "false"
+      GF_ANALYTICS_CHECK_FOR_UPDATES: "false"
+      GF_ANALYTICS_CHECK_FOR_PLUGIN_UPDATES: "false"
+      GF_PLUGINS_PREINSTALL_DISABLED: "true"
+      GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH: /var/lib/grafana/dashboards/spark_jobs.json
+    ports:
+      - "127.0.0.1:3000:3000"
+    volumes:
+      - ./observability/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./observability/grafana/dashboards:/var/lib/grafana/dashboards:ro
+
 # Kept together on purpose: Spark's checkpoints store Kafka offsets, so losing only one of these
 # volumes leaves the checkpoints pointing at offsets that no longer exist.
 volumes:
   kafka-data:
   lakehouse:
+  prometheus-data:

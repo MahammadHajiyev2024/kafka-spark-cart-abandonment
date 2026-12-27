@@ -1,0 +1,11 @@
+global:
+  scrape_interval: 5s
+
+scrape_configs:
+  - job_name: spark
+    static_configs:
+      - targets: ["bronze-ingest:9108", "silver-job:9108", "gold-job:9108"]
+
+  - job_name: kafka
+    static_configs:
+      - targets: ["kafka-exporter:9308"]
