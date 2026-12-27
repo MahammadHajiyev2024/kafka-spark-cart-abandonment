@@ -12,7 +12,7 @@ and runs locally in Docker.
 |---|---|---|
 | Event producer | Simulates shoppers, including late and broken events | Done |
 | Infrastructure | Kafka, a Spark cluster with two workers, CI | Done |
-| Bronze | Validates events and sets bad ones aside with a reason | In progress |
+| Bronze | Validates events and sets bad ones aside with a reason | Done |
 | Silver | Groups each shopper's events into sessions | Planned |
 | Gold and alerts | Conversion metrics and abandoned-cart alerts | Planned |
 | Performance tuning | Skewed traffic, backpressure, file compaction | Planned |
@@ -41,6 +41,8 @@ Dotted lines are planned.
   2%. Rejected events keep their original text and a reason, so they can be investigated.
 - **Broken JSON is caught reliably.** Spark does not return null for JSON it cannot parse, so a simple
   null check lets bad events through. The parser uses Spark's corrupt-record column instead.
+- **Restarts don't lose or duplicate events.** I killed the Bronze job three times in the middle of a batch.
+  All 3,473 events in Kafka ended up in Bronze exactly once.
 - **Transformations are testable.** They are kept apart from Kafka and storage code, so CI tests them
   without a running cluster.
 - **One Docker image for every Python and Spark service.** The driver and workers always run the same
@@ -50,7 +52,7 @@ The reasoning and trade-offs are in [docs/decisions.md](docs/decisions.md).
 
 ## Tech Stack
 
-Kafka 4.2.0 (KRaft) · Spark 4.1.1 · Delta Lake 4.2.0 · Python 3.12 · Docker Compose · uv · pytest ·
+Kafka 4.2.0 (KRaft) · Spark 4.1.4 · Delta Lake 4.4.1 · Python 3.12 · Docker Compose · uv · pytest ·
 Ruff · GitHub Actions
 
 ## Run It
@@ -89,7 +91,7 @@ uv run pytest -v
 | Path | Contents |
 |---|---|
 | `producer/` | Shopper simulator |
-| `spark_jobs/` | Event schema and Spark transformations |
+| `spark_jobs/` | Event schema, transformations and the Bronze streaming job |
 | `seed/` | Product catalog |
 | `tests/` | Unit tests |
 | `docs/` | Design decisions |

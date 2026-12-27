@@ -13,15 +13,19 @@ ships Python 3.10, while this project uses 3.12.
 
 **Trade-off:** the producer's image is larger than it needs to be, because it also contains Spark.
 
-## 2. Spark 4.1.1 Instead of 4.1.2
+## 2. Spark 4.1.4 With Delta 4.4.1
 
-**Status:** in use
+**Status:** in use, upgraded from Spark 4.1.1 and Delta 4.2.0. The same kill test now passes.
 
-**Problem:** `delta-spark` 4.2.0 only accepts PySpark up to 4.1.1.
+**Problem:** killing the Bronze job in the middle of a batch showed a bug in Spark 4.1.1. After a restart,
+Spark repeats the unfinished batch and then crashes while reporting Kafka metrics
+([SPARK-57438](https://issues.apache.org/jira/browse/SPARK-57438)). With two queries in one job, each
+crash interrupted the other query, so the job kept restarting.
 
-**Decision:** pin Spark, PySpark and the Kafka connector to 4.1.1.
+**Decision:** move to Spark 4.1.4, the first 4.1 release with the fix, and to Delta 4.4.1, which supports it.
+Delta 4.2.0 only accepts PySpark up to 4.1.1.
 
-**Trade-off:** Spark can only be upgraded once a compatible Delta release is available.
+**Trade-off:** Spark, the Kafka connector and Delta have to be upgraded together.
 
 ## 3. Detect Broken JSON With the Corrupt-Record Column
 
@@ -39,7 +43,7 @@ is fine. The original text is kept, so the real cause can still be found.
 
 ## 4. Separate Streaming Queries for Valid and Rejected Events
 
-**Status:** written, not yet tested against a live cluster
+**Status:** in use
 
 **Problem:** one stream has to fill two tables without duplicates after a restart.
 
@@ -49,9 +53,13 @@ batches it has already written, so a repeated batch is skipped.
 **Trade-off:** Kafka is read twice, and one table can briefly be ahead of the other. This only prevents
 duplicates between Kafka and Delta: if the producer creates the same event twice, both are stored.
 
+**Test:** the job was killed three times in the middle of a batch and restarted once normally. Afterwards
+Kafka held 3,473 events, and the two tables together held the same 3,473 (3,410 valid, 63 rejected), with
+no duplicate or missing Kafka positions.
+
 ## 5. Keep Kafka Data and Checkpoints Together
 
-**Status:** written, not yet tested against a live cluster
+**Status:** in use
 
 **Problem:** Spark's checkpoints store positions in Kafka. If Kafka's data is deleted but the checkpoints
 survive, they point to events that no longer exist.
