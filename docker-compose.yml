@@ -7,6 +7,7 @@ services:
       - "29092:29092"
     environment:
       KAFKA_NODE_ID: 1
+      KAFKA_LOG_DIRS: "/var/lib/kafka/data"
       KAFKA_PROCESS_ROLES: "broker,controller"
       KAFKA_CONTROLLER_QUORUM_VOTERS: "1@kafka:29093"
       KAFKA_LISTENERS: "CONTROLLER://:29093,PLAINTEXT://:9092,PLAINTEXT_HOST://:29092"
@@ -21,6 +22,8 @@ services:
       KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
       KAFKA_SHARE_COORDINATOR_STATE_TOPIC_REPLICATION_FACTOR: 1
       KAFKA_SHARE_COORDINATOR_STATE_TOPIC_MIN_ISR: 1
+    volumes:
+      - kafka-data:/var/lib/kafka/data
     healthcheck:
       test: ["CMD-SHELL", "/opt/kafka/bin/kafka-broker-api-versions.sh --bootstrap-server kafka:9092"]
       interval: 10s
@@ -67,6 +70,8 @@ services:
     environment:
       SPARK_WORKER_CORES: "1"
       SPARK_WORKER_MEMORY: "1500m"
+    volumes:
+      - lakehouse:/app/lakehouse
 
   spark-worker-2:
     build:
@@ -80,6 +85,8 @@ services:
     environment:
       SPARK_WORKER_CORES: "1"
       SPARK_WORKER_MEMORY: "1500m"
+    volumes:
+      - lakehouse:/app/lakehouse
 
   producer:
     build:
@@ -93,3 +100,45 @@ services:
     command: ["python", "producer/clickstream_sim.py", "--rate", "10"]
     environment:
       KAFKA_BOOTSTRAP_SERVERS: "kafka:9092"
+
+  bronze-ingest:
+    build:
+      context: .
+      dockerfile: Dockerfile.app
+    image: clickstream-app:latest
+    container_name: bronze-ingest
+    hostname: bronze-ingest
+    depends_on:
+      kafka-init:
+        condition: service_completed_successfully
+      spark-worker-1:
+        condition: service_started
+      spark-worker-2:
+        condition: service_started
+    # One core only: a standalone app takes every core by default, which would starve later jobs.
+    command:
+      - /opt/spark/bin/spark-submit
+      - --master
+      - spark://spark-master:7077
+      - --packages
+      - org.apache.spark:spark-sql-kafka-0-10_2.13:4.1.4,io.delta:delta-spark_4.1_2.13:4.4.1
+      - --conf
+      - spark.jars.ivy=/opt/spark/.ivy2
+      - --conf
+      - spark.driver.host=bronze-ingest
+      - --conf
+      - spark.cores.max=1
+      - spark_jobs/bronze_ingest.py
+    environment:
+      KAFKA_BOOTSTRAP_SERVERS: "kafka:9092"
+    ports:
+      - "4040:4040"
+    volumes:
+      - lakehouse:/app/lakehouse
+    restart: on-failure
+
+# Kept together on purpose: Spark's checkpoints store Kafka offsets, so losing only one of these
+# volumes leaves the checkpoints pointing at offsets that no longer exist.
+volumes:
+  kafka-data:
+  lakehouse:
