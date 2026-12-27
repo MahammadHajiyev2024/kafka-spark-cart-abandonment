@@ -1,0 +1,8 @@
+apiVersion: 1
+providers:
+  - name: files
+    type: file
+    # Above 10 seconds Grafana polls the files. File-change events do not reach it on Windows.
+    updateIntervalSeconds: 15
+    options:
+      path: /var/lib/grafana/dashboards
