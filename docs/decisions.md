@@ -71,13 +71,18 @@ survive, they point to events that no longer exist.
 
 ## 6. Abandoned-Cart Alerts May Be Sent Twice
 
-**Status:** planned
+**Status:** in use
 
-**Problem:** publishing to Kafka from Spark is not exactly-once. A retry can send the same alert again.
+**Problem:** Spark sends alerts to Kafka first and saves its progress afterwards. If it crashes in between,
+the same alerts are sent again. Delta can skip a repeated batch, but Kafka cannot.
 
-**Decision:** give each alert a stable key, so consumers can recognise and drop repeats.
+**Decision:** accept repeats and make them recognisable. Each alert has an `alert_id` calculated from the
+shopper and the session start, so the same session always gets the same ID.
 
-**Trade-off:** every consumer has to remove duplicates itself.
+**Trade-off:** every consumer has to ignore IDs it has already seen.
+
+**Test:** the job's last progress marker was removed to imitate a crash at that moment. Kafka then held 165
+alerts with 162 unique IDs, matching the 162 abandoned sessions in Silver.
 
 ## 7. Simulated Shoppers Make Visits
 

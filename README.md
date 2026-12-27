@@ -14,7 +14,8 @@ and runs locally in Docker.
 | Infrastructure | Kafka, a Spark cluster with two workers, CI | Done |
 | Bronze | Validates events and sets bad ones aside with a reason | Done |
 | Silver | Groups each shopper's events into sessions and flags abandoned carts | Done |
-| Gold and alerts | Conversion metrics and abandoned-cart alerts | Planned |
+| Alerts | Sends each abandoned cart to a Kafka topic | Done |
+| Gold metrics | Conversion rates by category | Planned |
 | Performance tuning | Skewed traffic, backpressure, file compaction | Planned |
 | Monitoring and dashboard | Grafana and Streamlit | Planned |
 
@@ -28,7 +29,7 @@ flowchart LR
     B -->|rejected| D[(Dead-letter table)]
     E --> S[Silver sessions]
     S -.-> G[(Gold metrics)]
-    S -.-> A[(Kafka<br/>abandoned_carts)]
+    S --> A[(Kafka<br/>abandoned_carts)]
     G -.-> U[Dashboard]
     A -.-> U
 ```
@@ -41,9 +42,11 @@ Dotted lines are planned.
   2%. Rejected events keep their original text and a reason, so they can be investigated.
 - **Broken JSON is caught reliably.** Spark does not return null for JSON it cannot parse, so a simple
   null check lets bad events through. The parser uses Spark's corrupt-record column instead.
-- **Restarts don't lose or duplicate data.** Each job was killed three times in the middle of a batch. All
-  3,473 test events reached Bronze exactly once, and all 177 finished Silver sessions matched a separate
+- **Restarts don't lose or duplicate data.** The Bronze and Silver jobs were each killed three times in the
+  middle of a batch. All 3,473 test events reached Bronze exactly once, and all 177 finished Silver sessions matched a separate
   recalculation from Bronze.
+- **Repeated alerts are recognisable.** Sending to Kafka is not exactly-once, so every alert has a stable ID
+  that lets a consumer ignore repeats.
 - **Late events still count.** A session stays open long enough for a delayed purchase to arrive, so that
   shopper is not reported as having abandoned the cart.
 - **Transformations are testable.** They are kept apart from Kafka and storage code, so CI tests them
@@ -81,6 +84,12 @@ mode, where it takes about 90 seconds:
 
 ```bash
 docker compose -f docker-compose.yml -f docker-compose.demo.yml up -d
+```
+
+Then watch abandoned-cart alerts arrive:
+
+```bash
+docker compose exec kafka /opt/kafka/bin/kafka-console-consumer.sh --bootstrap-server kafka:9092 --topic abandoned_carts
 ```
 
 To stop everything:
