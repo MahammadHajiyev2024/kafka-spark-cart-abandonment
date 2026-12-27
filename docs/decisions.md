@@ -219,3 +219,40 @@ The broker also waits 60 seconds before it is declared dead, because no other br
 back. The new one was sending again within 40 seconds, with no failed deliveries.
 
 **Trade-off:** the producer does not restart by itself, so a long Kafka outage needs a manual restart.
+
+## 16. Small Files Are Merged by a Separate Job
+
+**Status:** in use, run by hand
+
+**Problem:** every batch adds a few files of about 6 KB. After about 360 batches, Silver had 1,018 files for
+about 8,000 sessions, and reading it took about 3 seconds.
+
+**Decision:** a maintenance job merges the files of Bronze and Silver and deletes files that have been unused
+for 7 days. `VACUUM` lists a folder in 10,000 tasks by default, which took over a minute for the first table,
+so the job uses 4. Gold is not merged: it has about 15 files, and merging could conflict with the Gold job's updates.
+Z-ordering is left out because each table fits in a single file.
+
+**Test:**
+
+- Run next to the pipeline, it took Silver from 1,018 files to 27, and reading fell from about 3 seconds to
+  0.13. No job failed, and all 378 abandoned carts got exactly one alert. The laptop was overloaded, though,
+  and the run took more than 5 minutes.
+- Run with the pipeline stopped, it took about 1 minute and left one file per merged table. All 8,617 sessions were
+  identical before and after.
+- Batch times did not clearly improve. The gain is in reading the tables.
+
+**Trade-off:** someone has to run it. A stream that has not read the original files within 7 days of a merge
+could fail once a later run deletes them, so the streaming jobs should catch up between runs.
+
+## 17. Each Bronze Batch Reads at Most 10,000 Events
+
+**Status:** in use
+
+**Problem:** after downtime, everything waiting in Kafka would arrive as one huge batch.
+
+**Decision:** limit each batch with `maxOffsetsPerTrigger`.
+
+**Test:** 30,000 events were sent while Spark was off. Bronze read them in three batches of about 10,000 and
+caught up in about 75 seconds. No event was lost or duplicated.
+
+**Trade-off:** the limit covers Kafka only. Silver reads whole Bronze files, and took 19,604 events in one batch.
