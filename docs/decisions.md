@@ -93,3 +93,42 @@ minutes later. Previously they were given an earlier time, which could join two 
 
 **Trade-off:** late events wait in the producer's memory. A normal stop sends them, but a forced kill loses
 them.
+
+## 8. A Cart Is Abandoned Only if Something Is Left in It
+
+**Status:** in use
+
+**Problem:** the first design flagged every session with an added item and no purchase. A shopper who added
+an item and then removed it would have been reported, although the cart was empty.
+
+**Decision:** a session is abandoned if nothing was bought and at least one item is still in the cart. The
+check compares event times, so events that arrive out of order give the same result.
+
+**Trade-off:** Spark has to remember the cart events of every open session, not just counts. A shopper who
+buys and then adds another item is not reported.
+
+## 9. Write Each Silver Session Once, After It Closes
+
+**Status:** in use
+
+**Problem:** a session keeps changing while the shopper is active, and events can arrive late.
+
+**Decision:** wait 15 quiet minutes, plus 10 minutes for late events, then write the session once. Silver is
+append-only, so it uses the same restart protection as Bronze and does not need a merge.
+
+**Trade-off:** an abandoned cart is known about 25 minutes after the last click. If traffic stops completely,
+the last sessions stay open until new events arrive.
+
+**Test:** the job was killed three times in the middle of a batch, using demo mode's shorter times. All 177
+finished sessions matched a separate recalculation from Bronze, with none missing or duplicated.
+
+## 10. Containers Do Not Restart by Themselves
+
+**Status:** in use
+
+**Problem:** with the `on-failure` policy, Docker restarted the Bronze job whenever Docker itself started,
+even without Kafka running.
+
+**Decision:** use no restart policy, so the stack only runs when it is started on purpose.
+
+**Trade-off:** a crashed job stays down until someone starts it. A production setup would need a supervisor.
