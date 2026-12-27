@@ -39,9 +39,7 @@ def as_frame(spark, events):
 
 def sessions(spark, products, *events):
     enriched = enrich_events(as_frame(spark, events), products)
-    result = sessionize(enriched, GAP, WATERMARK).withColumn(
-        "start", F.date_format("session_start", "HH:mm")
-    )
+    result = sessionize(enriched, GAP).withColumn("start", F.date_format("session_start", "HH:mm"))
     return (
         result.withColumn("end", F.date_format("session_end", "HH:mm"))
         .orderBy("user_id", "session_start")
@@ -165,7 +163,7 @@ def test_stream_waits_for_late_events_before_closing_a_session(spark, products, 
 
     events = spark.readStream.schema(EVENT_SCHEMA).option("maxFilesPerTrigger", 1).json(str(source))
     query = (
-        sessionize(enrich_events(events, products), GAP, WATERMARK)
+        sessionize(enrich_events(events.withWatermark("event_time", WATERMARK), products), GAP)
         .writeStream.format("memory")
         .queryName("closed_sessions")
         .outputMode("append")
