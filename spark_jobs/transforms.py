@@ -1,11 +1,12 @@
 """Pure DataFrame transformations. Kafka and Delta I/O stays in the job entrypoints."""
 
-from pyspark.sql import DataFrame
+from pyspark.sql import Column, DataFrame, SparkSession
 from pyspark.sql import functions as F
 from pyspark.sql.types import StringType, StructField, StructType
-from schemas import EVENT_SCHEMA, EVENT_TYPES
+from schemas import EVENT_SCHEMA, EVENT_TYPES, PRODUCT_SCHEMA
 
 CORRUPT_COLUMN = "_corrupt_record"
+MONEY = "decimal(12,2)"
 KAFKA_COLUMNS = ("kafka_topic", "kafka_partition", "kafka_offset", "kafka_timestamp")
 
 
@@ -49,4 +50,86 @@ def valid_events(parsed: DataFrame) -> DataFrame:
 def dead_letters(parsed: DataFrame) -> DataFrame:
     return parsed.where(F.col("error_reason").isNotNull()).select(
         "raw_value", "error_reason", *KAFKA_COLUMNS
+    )
+
+
+def read_products(spark: SparkSession, path: str) -> DataFrame:
+    return spark.read.csv(path, header=True, schema=PRODUCT_SCHEMA)
+
+
+def enrich_events(events: DataFrame, products: DataFrame) -> DataFrame:
+    """Add category and price. A left join keeps events for products missing from the catalog."""
+    catalog = products.select("product_id", "category", "unit_price")
+    return events.join(F.broadcast(catalog), "product_id", "left")
+
+
+def _items_left_in_cart(cart_events: Column) -> Column:
+    """Distinct products added and not removed or bought afterwards.
+
+    Compares event times, so the arrival order of events does not matter.
+    """
+
+    def still_in_cart(added: Column) -> Column:
+        taken_out = F.exists(
+            cart_events,
+            lambda later: (later["event_time"] >= added["event_time"])
+            & (
+                (later["event_type"] == "purchase")
+                | (
+                    (later["event_type"] == "remove_from_cart")
+                    & (later["product_id"] == added["product_id"])
+                )
+            ),
+        )
+        return (added["event_type"] == "add_to_cart") & ~taken_out
+
+    return F.array_distinct(
+        F.transform(
+            F.filter(cart_events, still_in_cart),
+            lambda item: F.struct(item["product_id"], item["unit_price"]),
+        )
+    )
+
+
+def sessionize(events: DataFrame, gap: str, watermark: str) -> DataFrame:
+    """One row per visit. On a stream, a row appears once the watermark passes last click + gap."""
+
+    def count_of(event_type: str) -> Column:
+        return F.count_if(F.col("event_type") == event_type)
+
+    cart_event = F.when(
+        F.col("event_type") != "page_view",
+        F.struct("event_time", "event_type", "product_id", "unit_price"),
+    )
+    grouped = (
+        events.withWatermark("event_time", watermark)
+        .groupBy("user_id", F.session_window("event_time", gap).alias("session"))
+        .agg(
+            F.max("event_time").alias("session_end"),
+            count_of("page_view").alias("page_views"),
+            count_of("add_to_cart").alias("add_to_cart_count"),
+            count_of("remove_from_cart").alias("remove_from_cart_count"),
+            count_of("purchase").alias("purchase_count"),
+            F.sort_array(F.collect_set("category")).alias("categories_viewed"),
+            F.collect_list(cart_event).alias("cart_events"),
+        )
+        .withColumn("items_left", _items_left_in_cart(F.col("cart_events")))
+    )
+    cart_value = F.aggregate(
+        "items_left",
+        F.lit(0).cast(MONEY),
+        lambda total, item: (total + F.coalesce(item["unit_price"], F.lit(0))).cast(MONEY),
+    )
+    return grouped.select(
+        "user_id",
+        F.col("session.start").alias("session_start"),
+        "session_end",
+        "page_views",
+        "add_to_cart_count",
+        "remove_from_cart_count",
+        "purchase_count",
+        F.size("items_left").alias("cart_items_left"),
+        cart_value.alias("estimated_cart_value"),
+        "categories_viewed",
+        ((F.col("purchase_count") == 0) & (F.size("items_left") > 0)).alias("is_abandoned"),
     )
