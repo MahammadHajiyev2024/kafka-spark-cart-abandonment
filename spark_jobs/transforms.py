@@ -63,32 +63,56 @@ def enrich_events(events: DataFrame, products: DataFrame) -> DataFrame:
     return events.join(F.broadcast(catalog), "product_id", "left")
 
 
-def _items_left_in_cart(cart_events: Column) -> Column:
-    """Distinct products added and not removed or bought afterwards.
+def _value_of(items: str) -> Column:
+    return F.aggregate(
+        items,
+        F.lit(0).cast(MONEY),
+        lambda total, item: (total + F.coalesce(item["unit_price"], F.lit(0))).cast(MONEY),
+    )
 
-    Compares event times, so the arrival order of events does not matter.
+
+def _cart_outcomes(cart_events: Column) -> Column:
+    """What happened to each product: `bought`, `removed` or `left`.
+
+    An added product's outcome is the first later event that takes it out of the cart. A purchase
+    buys the whole cart. Event times are compared, so the arrival order does not matter.
     """
 
-    def still_in_cart(added: Column) -> Column:
-        taken_out = F.exists(
+    def outcome(event: Column) -> Column:
+        taken_out = F.filter(
             cart_events,
-            lambda later: (later["event_time"] >= added["event_time"])
+            lambda later: (later["event_time"] >= event["event_time"])
             & (
                 (later["event_type"] == "purchase")
                 | (
                     (later["event_type"] == "remove_from_cart")
-                    & (later["product_id"] == added["product_id"])
+                    & (later["product_id"] == event["product_id"])
                 )
             ),
         )
-        return (added["event_type"] == "add_to_cart") & ~taken_out
-
-    return F.array_distinct(
-        F.transform(
-            F.filter(cart_events, still_in_cart),
-            lambda item: F.struct(item["product_id"], item["unit_price"]),
+        first = F.array_min(
+            F.transform(taken_out, lambda e: F.struct(e["event_time"], e["event_type"]))
         )
-    )
+        result = (
+            F.when(first.isNull(), "left")
+            .when(first["event_type"] == "purchase", "bought")
+            .otherwise("removed")
+        )
+        return F.struct(
+            event["product_id"].alias("product_id"),
+            event["category"].alias("category"),
+            event["unit_price"].alias("unit_price"),
+            result.alias("outcome"),
+        )
+
+    # Purchases are kept too: their product counts as bought even if its add event was rejected.
+    added_or_bought = F.filter(cart_events, lambda e: e["event_type"] != "remove_from_cart")
+    return F.transform(added_or_bought, outcome)
+
+
+def _items_with(outcome: str) -> Column:
+    matching = F.filter("cart_outcomes", lambda item: item["outcome"] == outcome)
+    return F.array_distinct(F.transform(matching, lambda item: item.dropFields("outcome")))
 
 
 def sessionize(events: DataFrame, gap: str) -> DataFrame:
@@ -103,7 +127,7 @@ def sessionize(events: DataFrame, gap: str) -> DataFrame:
 
     cart_event = F.when(
         F.col("event_type") != "page_view",
-        F.struct("event_time", "event_type", "product_id", "unit_price"),
+        F.struct("event_time", "event_type", "product_id", "category", "unit_price"),
     )
     grouped = (
         events.groupBy("user_id", F.session_window("event_time", gap).alias("session"))
@@ -116,12 +140,9 @@ def sessionize(events: DataFrame, gap: str) -> DataFrame:
             F.sort_array(F.collect_set("category")).alias("categories_viewed"),
             F.collect_list(cart_event).alias("cart_events"),
         )
-        .withColumn("items_left", _items_left_in_cart(F.col("cart_events")))
-    )
-    cart_value = F.aggregate(
-        "items_left",
-        F.lit(0).cast(MONEY),
-        lambda total, item: (total + F.coalesce(item["unit_price"], F.lit(0))).cast(MONEY),
+        .withColumn("cart_outcomes", _cart_outcomes(F.col("cart_events")))
+        .withColumn("items_left", _items_with("left"))
+        .withColumn("items_bought", _items_with("bought"))
     )
     return grouped.select(
         "user_id",
@@ -132,8 +153,10 @@ def sessionize(events: DataFrame, gap: str) -> DataFrame:
         "remove_from_cart_count",
         "purchase_count",
         F.size("items_left").alias("cart_items_left"),
-        cart_value.alias("estimated_cart_value"),
+        _value_of("items_left").alias("estimated_cart_value"),
         "categories_viewed",
+        "items_left",
+        "items_bought",
         ((F.col("purchase_count") == 0) & (F.size("items_left") > 0)).alias("is_abandoned"),
     )
 
@@ -154,4 +177,47 @@ def build_alerts(sessions: DataFrame) -> DataFrame:
     )
     return sessions.where("is_abandoned").select(
         F.col("user_id").alias("key"), F.to_json(alert).alias("value")
+    )
+
+
+def build_funnel_metrics(sessions: DataFrame, window: str) -> DataFrame:
+    """Session outcomes per time window and category.
+
+    A session counts for every category the shopper touched, but as converted or abandoned only
+    for the categories of the items that were bought or left behind.
+    """
+
+    def in_category(items: str) -> Column:
+        return F.filter(items, lambda item: item["category"] == F.col("category"))
+
+    per_category = (
+        sessions.withColumn("category", F.explode("categories_viewed"))
+        .withColumn("left_here", in_category("items_left"))
+        .withColumn("converted", F.size(in_category("items_bought")) > 0)
+        .withColumn("abandoned", F.col("is_abandoned") & (F.size("left_here") > 0))
+        .withColumn(
+            "abandoned_value",
+            F.when(F.col("abandoned"), _value_of("left_here")).otherwise(F.lit(0).cast(MONEY)),
+        )
+    )
+    return (
+        per_category.groupBy(F.window("session_end", window).alias("w"), "category")
+        .agg(
+            F.count("*").alias("total_sessions"),
+            F.count_if("converted").alias("converted_sessions"),
+            F.count_if("abandoned").alias("abandoned_sessions"),
+            F.sum("abandoned_value").alias("abandoned_cart_value"),
+        )
+        .select(
+            F.col("w.start").alias("window_start"),
+            F.col("w.end").alias("window_end"),
+            "category",
+            "total_sessions",
+            "converted_sessions",
+            "abandoned_sessions",
+            F.round(F.col("converted_sessions") / F.col("total_sessions"), 4).alias(
+                "conversion_rate"
+            ),
+            "abandoned_cart_value",
+        )
     )
