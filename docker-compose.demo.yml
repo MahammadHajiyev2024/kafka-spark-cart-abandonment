@@ -1,0 +1,26 @@
+# Demo mode: sessions close after about 90 seconds instead of 25 minutes.
+#   docker compose -f docker-compose.yml -f docker-compose.demo.yml up -d
+# It uses its own tables, because a checkpoint must not be reused with a different session gap.
+services:
+  producer:
+    command:
+      - python
+      - producer/clickstream_sim.py
+      - --rate
+      - "10"
+      - --rest-minutes
+      - "2"
+      - "3"
+      - --late-minutes
+      - "0.1"
+      - "0.4"
+
+  bronze-ingest:
+    environment:
+      LAKEHOUSE_ROOT: /app/lakehouse/demo
+
+  silver-job:
+    environment:
+      LAKEHOUSE_ROOT: /app/lakehouse/demo
+      SESSION_GAP: 1 minute
+      WATERMARK_DELAY: 30 seconds
