@@ -6,6 +6,8 @@ A streaming pipeline that follows shoppers through an online store and detects w
 cart but leaves without buying. It is built with Kafka, Spark Structured Streaming and Delta Lake,
 and runs locally in Docker.
 
+![Dashboard with conversion rates, cart values by category and live alerts](docs/images/dashboard.png)
+
 **This project is in progress.** The table below shows what works today.
 
 | Stage | What it does | Status |
@@ -17,7 +19,8 @@ and runs locally in Docker.
 | Alerts | Sends each abandoned cart to a Kafka topic | Done |
 | Gold metrics | Hourly conversion and abandonment by category | Done |
 | Performance tuning | Skewed traffic, backpressure, file compaction | Planned |
-| Monitoring and dashboard | Grafana and Streamlit | Planned |
+| Dashboard | Live conversion rates, cart values and alerts | Done |
+| Monitoring | Prometheus and Grafana | Planned |
 
 ## Architecture
 
@@ -30,11 +33,10 @@ flowchart LR
     E --> S[Silver sessions]
     S --> G[(Gold metrics)]
     S --> A[(Kafka<br/>abandoned_carts)]
-    G -.-> U[Dashboard]
-    A -.-> U
+    S --> U[Dashboard]
+    G --> U
+    A --> U
 ```
-
-Dotted lines are planned.
 
 ## Engineering Highlights
 
@@ -60,7 +62,7 @@ The reasoning and trade-offs are in [docs/decisions.md](docs/decisions.md).
 
 ## Tech Stack
 
-Kafka 4.2.0 (KRaft) · Spark 4.1.4 · Delta Lake 4.4.1 · Python 3.12 · Docker Compose · uv · pytest ·
+Kafka 4.2.0 (KRaft) · Spark 4.1.4 · Delta Lake 4.4.1 · Streamlit · Python 3.12 · Docker Compose · uv · pytest ·
 Ruff · GitHub Actions
 
 ## Run It
@@ -82,13 +84,13 @@ The Spark cluster page is at <http://localhost:8080>, and the Silver job's page 
 <http://localhost:4041>.
 
 A session normally closes about 25 minutes after the shopper's last click. To see results sooner, use demo
-mode, where it takes about 90 seconds:
+mode, where results appear within a few minutes:
 
 ```bash
 docker compose -f docker-compose.yml -f docker-compose.demo.yml up -d
 ```
 
-Then watch abandoned-cart alerts arrive:
+Then open the dashboard at <http://localhost:8501>. The alerts can also be read straight from Kafka:
 
 ```bash
 docker compose exec kafka /opt/kafka/bin/kafka-console-consumer.sh --bootstrap-server kafka:9092 --topic abandoned_carts
@@ -105,7 +107,7 @@ docker compose stop
 You need [uv](https://docs.astral.sh/uv/) and Java 17.
 
 ```bash
-uv sync --group dev
+uv sync --group dev --group dashboard
 uv run ruff check .
 uv run pytest -v
 ```
@@ -116,6 +118,7 @@ uv run pytest -v
 |---|---|
 | `producer/` | Shopper simulator |
 | `spark_jobs/` | Schemas, transformations and the streaming jobs |
+| `dashboard/` | Streamlit dashboard |
 | `seed/` | Product catalog |
 | `tests/` | Unit tests |
 | `docs/` | Design decisions |
