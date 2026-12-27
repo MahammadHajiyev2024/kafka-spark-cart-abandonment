@@ -4,6 +4,7 @@ import os
 
 KAFKA_BOOTSTRAP_SERVERS = os.environ.get("KAFKA_BOOTSTRAP_SERVERS", "kafka:9092")
 EVENTS_TOPIC = os.environ.get("EVENTS_TOPIC", "clickstream_events")
+ALERTS_TOPIC = os.environ.get("ALERTS_TOPIC", "abandoned_carts")
 
 PRODUCTS_PATH = os.environ.get("PRODUCTS_PATH", "/app/seed/products.csv")
 

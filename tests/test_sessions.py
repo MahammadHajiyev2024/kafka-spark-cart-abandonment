@@ -7,7 +7,7 @@ from decimal import Decimal
 import pytest
 from pyspark.sql import functions as F
 from schemas import EVENT_SCHEMA
-from transforms import enrich_events, read_products, sessionize
+from transforms import build_alerts, enrich_events, read_products, sessionize
 
 START = datetime(2026, 12, 27, 14, 0, tzinfo=UTC)
 GAP = "15 minutes"
@@ -177,3 +177,32 @@ def test_stream_waits_for_late_events_before_closing_a_session(spark, products, 
     assert [(r["user_id"], r["purchase_count"], r["is_abandoned"]) for r in rows] == [
         ("ana", 1, False)
     ]
+
+
+def test_alerts_are_sent_only_for_abandoned_carts_with_a_stable_id(spark, products):
+    visits = as_frame(
+        spark,
+        [
+            event("ana", 0, "add_to_cart"),
+            event("ana", 40, "add_to_cart", "P102"),
+            event("bob", 0, "page_view"),
+            event("cat", 0, "add_to_cart"),
+            event("cat", 1, "purchase"),
+        ],
+    )
+    alerts = build_alerts(sessionize(enrich_events(visits, products), GAP))
+    first = [(r["key"], json.loads(r["value"])) for r in alerts.collect()]
+    second = [(r["key"], json.loads(r["value"])) for r in alerts.collect()]
+
+    assert {key for key, _ in first} == {"ana"}
+    by_start = {a["session_start"]: a for _, a in first}
+    assert by_start["2026-12-27T14:00:00.000Z"] == {
+        "alert_id": by_start["2026-12-27T14:00:00.000Z"]["alert_id"],
+        "user_id": "ana",
+        "session_start": "2026-12-27T14:00:00.000Z",
+        "session_end": "2026-12-27T14:00:00.000Z",
+        "cart_items_left": 1,
+        "estimated_cart_value": 24.99,
+    }
+    assert len({a["alert_id"] for _, a in first}) == 2
+    assert sorted(a["alert_id"] for _, a in first) == sorted(a["alert_id"] for _, a in second)

@@ -165,8 +165,41 @@ services:
       - --conf
       - spark.cores.max=1
       - spark_jobs/silver_job.py
+    healthcheck:
+      test: ["CMD-SHELL", "ls $${LAKEHOUSE_ROOT:-/app/lakehouse}/silver/sessions/_delta_log/*.json"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
     ports:
       - "4041:4040"
+    volumes:
+      - lakehouse:/app/lakehouse
+
+  # Runs inside its own container instead of on the cluster: Bronze and Silver already use both
+  # worker cores, and this job only filters a small table.
+  gold-job:
+    build:
+      context: .
+      dockerfile: Dockerfile.app
+    image: clickstream-app:latest
+    container_name: gold-job
+    hostname: gold-job
+    depends_on:
+      silver-job:
+        condition: service_healthy
+    command:
+      - /opt/spark/bin/spark-submit
+      - --master
+      - local[2]
+      - --packages
+      - org.apache.spark:spark-sql-kafka-0-10_2.13:4.1.4,io.delta:delta-spark_4.1_2.13:4.4.1
+      - --conf
+      - spark.jars.ivy=/opt/spark/.ivy2
+      - spark_jobs/gold_job.py
+    environment:
+      KAFKA_BOOTSTRAP_SERVERS: "kafka:9092"
+    ports:
+      - "4042:4040"
     volumes:
       - lakehouse:/app/lakehouse
 

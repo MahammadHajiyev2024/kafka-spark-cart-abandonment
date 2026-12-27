@@ -136,3 +136,22 @@ def sessionize(events: DataFrame, gap: str) -> DataFrame:
         "categories_viewed",
         ((F.col("purchase_count") == 0) & (F.size("items_left") > 0)).alias("is_abandoned"),
     )
+
+
+def build_alerts(sessions: DataFrame) -> DataFrame:
+    """Kafka messages for abandoned carts.
+
+    The same session always gets the same alert_id, so a consumer can ignore a repeated alert.
+    """
+    start_micros = F.unix_micros("session_start").cast("string")
+    alert = F.struct(
+        F.sha2(F.concat_ws("|", "user_id", start_micros), 256).alias("alert_id"),
+        "user_id",
+        "session_start",
+        "session_end",
+        "cart_items_left",
+        "estimated_cart_value",
+    )
+    return sessions.where("is_abandoned").select(
+        F.col("user_id").alias("key"), F.to_json(alert).alias("value")
+    )

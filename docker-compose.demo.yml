@@ -24,3 +24,7 @@ services:
       LAKEHOUSE_ROOT: /app/lakehouse/demo
       SESSION_GAP: 1 minute
       WATERMARK_DELAY: 30 seconds
+
+  gold-job:
+    environment:
+      LAKEHOUSE_ROOT: /app/lakehouse/demo
