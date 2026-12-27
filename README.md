@@ -18,7 +18,7 @@ and runs locally in Docker.
 | Silver | Groups each shopper's events into sessions and flags abandoned carts | Done |
 | Alerts | Sends each abandoned cart to a Kafka topic | Done |
 | Gold metrics | Hourly conversion and abandonment by category | Done |
-| Performance tuning | Skewed traffic, backpressure, file compaction | In progress |
+| Performance tuning | Skewed traffic, backpressure, file compaction | Done |
 | Dashboard | Live conversion rates, cart values and alerts | Done |
 | Monitoring | Prometheus and Grafana | Planned |
 
@@ -101,6 +101,14 @@ To stop everything:
 ```bash
 docker compose stop
 ```
+
+Every batch adds small files. While the pipeline is stopped, merge them from time to time:
+
+```bash
+docker compose run --rm optimize-tables
+```
+
+For the demo tables, add the same two `-f` options as above.
 
 ## Run the Tests
 

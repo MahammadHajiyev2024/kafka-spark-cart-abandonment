@@ -216,6 +216,29 @@ services:
     volumes:
       - lakehouse:/app/lakehouse
 
+  # Not started by `up`. Run it by hand, preferably while the other jobs are stopped, because a
+  # laptop has little memory left for one more Spark job:
+  #   docker compose run --rm optimize-tables
+  optimize-tables:
+    profiles: ["maintenance"]
+    build:
+      context: .
+      dockerfile: Dockerfile.app
+    image: clickstream-app:latest
+    command:
+      - /opt/spark/bin/spark-submit
+      - --master
+      - local[2]
+      - --driver-memory
+      - 640m
+      - --packages
+      - io.delta:delta-spark_4.1_2.13:4.4.1
+      - --conf
+      - spark.jars.ivy=/opt/spark/.ivy2
+      - spark_jobs/optimize_tables.py
+    volumes:
+      - lakehouse:/app/lakehouse
+
   dashboard:
     build:
       context: .

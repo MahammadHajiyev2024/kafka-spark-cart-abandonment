@@ -25,6 +25,10 @@ services:
       SESSION_GAP: 1 minute
       WATERMARK_DELAY: 30 seconds
 
+  optimize-tables:
+    environment:
+      LAKEHOUSE_ROOT: /app/lakehouse/demo
+
   dashboard:
     environment:
       LAKEHOUSE_ROOT: /app/lakehouse/demo
