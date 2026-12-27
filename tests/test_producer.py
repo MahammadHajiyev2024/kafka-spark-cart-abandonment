@@ -5,6 +5,8 @@ from collections import defaultdict
 from datetime import UTC, datetime
 from pathlib import Path
 
+import pytest
+
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "producer"))
 
 from clickstream_sim import (  # noqa: E402
@@ -147,3 +149,23 @@ def test_main_sends_every_event_once_and_flushes_late_ones(monkeypatch):
     assert times != sorted(times)
     bot_share = sum(key == b"bot_001" for key, _ in sent) / 300
     assert 0.2 < bot_share < 0.4
+
+
+def test_main_stops_with_an_error_when_an_event_cannot_be_delivered(monkeypatch):
+    produced = []
+
+    class BrokenProducer:
+        def __init__(self, config): ...
+        def produce(self, topic, key, value, callback):
+            produced.append(value)
+            callback("Local: Message timed out", None)
+
+        def poll(self, timeout): ...
+        def flush(self, timeout):
+            return 0
+
+    monkeypatch.setattr("clickstream_sim.Producer", BrokenProducer)
+    monkeypatch.setattr(sys, "argv", "sim --rate 5000 --max-events 300 --late-rate 0".split())
+    with pytest.raises(SystemExit, match="not delivered"):
+        main()
+    assert len(produced) == 1

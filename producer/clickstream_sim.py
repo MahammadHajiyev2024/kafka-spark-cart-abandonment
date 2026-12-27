@@ -150,11 +150,6 @@ def corrupt_payload(valid_json: str, rng: random.Random) -> bytes:
     return json.dumps(payload).encode("utf-8")
 
 
-def delivery_report(err, msg) -> None:
-    if err is not None:
-        print(f"[producer] delivery failed: {err}", file=sys.stderr)
-
-
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
@@ -200,6 +195,9 @@ def main() -> None:
             "bootstrap.servers": args.bootstrap_servers,
             "enable.idempotence": True,
             "acks": "all",
+            # After a short broker outage the client can keep believing there is no partition
+            # leader. Refreshing often lets it notice that the broker is back.
+            "topic.metadata.refresh.interval.ms": 10_000,
         }
     )
 
@@ -219,6 +217,12 @@ def main() -> None:
         flush=True,
     )
 
+    failures: list[str] = []
+
+    def delivery_report(err, msg) -> None:
+        if err is not None:
+            failures.append(str(err))
+
     def send(user_id: str, value: bytes) -> None:
         producer.produce(
             args.topic,
@@ -231,7 +235,7 @@ def main() -> None:
     interval = 1.0 / args.rate
     created = 0
     held: list[tuple[float, int, str, bytes]] = []  # late events, waiting to be delivered
-    while running and (args.max_events is None or created < args.max_events):
+    while running and not failures and (args.max_events is None or created < args.max_events):
         now = time.time()
         for late_user, late_value in pop_due(held, now):
             send(late_user, late_value)
@@ -268,7 +272,10 @@ def main() -> None:
     )
     for late_user, late_value in pop_due(held, math.inf):
         send(late_user, late_value)
-    producer.flush(30)
+    unsent = producer.flush(30)
+    if failures or unsent:
+        reason = failures[0] if failures else "timed out while flushing"
+        sys.exit(f"[producer] {len(failures) + unsent} events were not delivered: {reason}")
 
 
 if __name__ == "__main__":
