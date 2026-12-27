@@ -1,0 +1,21 @@
+product_id,product_name,category,unit_price
+P101,Wireless Mouse,Electronics,24.99
+P102,Mechanical Keyboard,Electronics,89.99
+P103,USB-C Hub,Electronics,34.50
+P104,27in Monitor,Electronics,249.00
+P105,Noise Cancelling Headphones,Electronics,179.99
+P201,Running Shoes,Sportswear,79.95
+P202,Yoga Mat,Sportswear,29.99
+P203,Water Bottle,Sportswear,14.50
+P204,Resistance Bands,Sportswear,19.99
+P205,Gym Bag,Sportswear,45.00
+P301,Coffee Grinder,Home,39.99
+P302,French Press,Home,24.95
+P303,Non-Stick Pan Set,Home,64.00
+P304,Throw Blanket,Home,32.99
+P305,Scented Candle Set,Home,18.50
+P401,Novel: The Long Orbit,Books,16.99
+P402,Cookbook: Weeknight Dinners,Books,22.00
+P403,Graphic Novel Anthology,Books,19.99
+P501,Board Game: Settlers,Toys,44.99
+P502,Puzzle 1000pc,Toys,15.99
