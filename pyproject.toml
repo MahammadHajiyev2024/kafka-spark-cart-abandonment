@@ -1,0 +1,31 @@
+[project]
+name = "clickstream-lakehouse"
+version = "0.1.0"
+description = "Real-time e-commerce funnel & cart-abandonment pipeline (Kafka + Spark Structured Streaming + Delta Lake)"
+requires-python = ">=3.12"
+dependencies = [
+    "confluent-kafka==2.15.1",
+    "pyspark==4.1.1",
+    "delta-spark==4.2.0",
+]
+
+[dependency-groups]
+dev = [
+    "pytest==8.3.4",
+    "ruff==0.14.9",
+]
+dashboard = [
+    "streamlit==1.66.1",
+    "deltalake==1.2.1",
+    "pandas==3.0.5",
+]
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
