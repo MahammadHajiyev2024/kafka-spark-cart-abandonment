@@ -78,3 +78,18 @@ survive, they point to events that no longer exist.
 **Decision:** give each alert a stable key, so consumers can recognise and drop repeats.
 
 **Trade-off:** every consumer has to remove duplicates itself.
+
+## 7. Simulated Shoppers Make Visits
+
+**Status:** in use
+
+**Problem:** the first producer picked one of 60 users at random, 10 times a second. Each user clicked
+about every 6 seconds and was never quiet for the 15 minutes that end a session. No session would have
+closed, so the Silver table would have stayed empty.
+
+**Decision:** shoppers now make visits of 3 to 13 events, then stay away for 20 to 30 minutes. The number of
+shoppers is calculated from the event rate. Late events keep their real time and are delivered 5 to 15
+minutes later. Previously they were given an earlier time, which could join two separate visits.
+
+**Trade-off:** late events wait in the producer's memory. A normal stop sends them, but a forced kill loses
+them.
