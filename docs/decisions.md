@@ -166,3 +166,16 @@ hour late may be left out.
 
 **Test:** the job was killed twice while writing metrics. All 60 rows then matched a separate recalculation
 from 1,206 Silver sessions. Processing all of Silver again updated all 60 rows and changed no values.
+
+## 13. The Dashboard Reads Delta Without Spark
+
+**Status:** in use
+
+**Problem:** the dashboard only reads small tables. A Spark session would add Java, about a gigabyte of
+memory and a slow start.
+
+**Decision:** read the tables with the `deltalake` library and mount the storage as read-only. Overall numbers
+come from Silver, because a session appears in several Gold rows when it touches several categories.
+
+**Trade-off:** the dashboard loads the selected sessions into memory, which would need another approach with
+much more data.

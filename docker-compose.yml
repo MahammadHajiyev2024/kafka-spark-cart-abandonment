@@ -203,6 +203,22 @@ services:
     volumes:
       - lakehouse:/app/lakehouse
 
+  dashboard:
+    build:
+      context: .
+      dockerfile: Dockerfile.dashboard
+    image: clickstream-dashboard:latest
+    container_name: dashboard
+    depends_on:
+      kafka:
+        condition: service_healthy
+    environment:
+      KAFKA_BOOTSTRAP_SERVERS: "kafka:9092"
+    ports:
+      - "8501:8501"
+    volumes:
+      - lakehouse:/app/lakehouse:ro
+
 # Kept together on purpose: Spark's checkpoints store Kafka offsets, so losing only one of these
 # volumes leaves the checkpoints pointing at offsets that no longer exist.
 volumes:

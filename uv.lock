@@ -261,6 +261,7 @@ dependencies = [
 
 [package.dev-dependencies]
 dashboard = [
+    { name = "confluent-kafka" },
     { name = "deltalake" },
     { name = "pandas" },
     { name = "streamlit" },
@@ -279,6 +280,7 @@ requires-dist = [
 
 [package.metadata.requires-dev]
 dashboard = [
+    { name = "confluent-kafka", specifier = "==2.15.1" },
     { name = "deltalake", specifier = "==1.2.1" },
     { name = "pandas", specifier = "==3.0.5" },
     { name = "streamlit", specifier = "==1.66.1" },
