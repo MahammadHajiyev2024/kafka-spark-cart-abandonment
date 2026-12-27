@@ -15,7 +15,7 @@ and runs locally in Docker.
 | Bronze | Validates events and sets bad ones aside with a reason | Done |
 | Silver | Groups each shopper's events into sessions and flags abandoned carts | Done |
 | Alerts | Sends each abandoned cart to a Kafka topic | Done |
-| Gold metrics | Conversion rates by category | Planned |
+| Gold metrics | Hourly conversion and abandonment by category | Done |
 | Performance tuning | Skewed traffic, backpressure, file compaction | Planned |
 | Monitoring and dashboard | Grafana and Streamlit | Planned |
 
@@ -28,7 +28,7 @@ flowchart LR
     B -->|valid| E[(Bronze events)]
     B -->|rejected| D[(Dead-letter table)]
     E --> S[Silver sessions]
-    S -.-> G[(Gold metrics)]
+    S --> G[(Gold metrics)]
     S --> A[(Kafka<br/>abandoned_carts)]
     G -.-> U[Dashboard]
     A -.-> U
@@ -47,6 +47,8 @@ Dotted lines are planned.
   recalculation from Bronze.
 - **Repeated alerts are recognisable.** Sending to Kafka is not exactly-once, so every alert has a stable ID
   that lets a consumer ignore repeats.
+- **Metrics can be recalculated safely.** Gold stores totals, not increments. Processing all of Silver a second
+  time rewrote every row and changed no values.
 - **Late events still count.** A session stays open long enough for a delayed purchase to arrive, so that
   shopper is not reported as having abandoned the cart.
 - **Transformations are testable.** They are kept apart from Kafka and storage code, so CI tests them
