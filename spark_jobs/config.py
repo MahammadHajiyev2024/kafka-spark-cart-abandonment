@@ -29,3 +29,7 @@ METRICS_WATERMARK = os.environ.get("METRICS_WATERMARK", "1 hour")
 
 # Stateful queries keep the value from their first run; changing it needs a new checkpoint.
 SHUFFLE_PARTITIONS = os.environ.get("SHUFFLE_PARTITIONS", "4")
+
+# Delta rebuilds a table's file list after each write, in 50 tasks by default. These tables have a
+# few hundred files and each job has one or two cores, so 50 tasks cost far more than the write.
+DELTA_SNAPSHOT_PARTITIONS = os.environ.get("DELTA_SNAPSHOT_PARTITIONS", "2")

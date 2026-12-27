@@ -14,6 +14,7 @@ def build_spark(app_name: str) -> SparkSession:
         )
         .config("spark.sql.session.timeZone", "UTC")
         .config("spark.sql.shuffle.partitions", config.SHUFFLE_PARTITIONS)
+        .config("spark.databricks.delta.snapshotPartitions", config.DELTA_SNAPSHOT_PARTITIONS)
         .getOrCreate()
     )
 
