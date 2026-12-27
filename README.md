@@ -18,7 +18,7 @@ and runs locally in Docker.
 | Silver | Groups each shopper's events into sessions and flags abandoned carts | Done |
 | Alerts | Sends each abandoned cart to a Kafka topic | Done |
 | Gold metrics | Hourly conversion and abandonment by category | Done |
-| Performance tuning | Skewed traffic, backpressure, file compaction | Planned |
+| Performance tuning | Skewed traffic, backpressure, file compaction | In progress |
 | Dashboard | Live conversion rates, cart values and alerts | Done |
 | Monitoring | Prometheus and Grafana | Planned |
 

@@ -179,3 +179,43 @@ come from Silver, because a session appears in several Gold rows when it touches
 
 **Trade-off:** the dashboard loads the selected sessions into memory, which would need another approach with
 much more data.
+
+## 14. Two Delta Snapshot Tasks Instead of 50
+
+**Status:** in use
+
+**Problem:** batches of about 100 rows took up to 27 seconds. After each write, Delta rebuilds its list of the
+table's files in 50 tasks by default. Stages with 50 tasks used 87 to 89% of all task time in every job.
+
+**Decision:** use 2 tasks, which suits tables with a few hundred files and jobs with one or two cores. Memory
+limits were also lowered so that the whole stack fits on a 16 GB laptop with less swapping.
+
+**Test:** measured in demo mode over four minutes each. The two changes were measured together, and the runs
+were not back to back, so the numbers show their combined effect.
+
+| | Before | After | After, 5x traffic and one very busy user |
+|---|---|---|---|
+| Bronze batch, median (slowest) | 13.3 s (27.2 s) | 3.8 s (7.0 s) | 2.3 s (3.8 s) |
+| Silver batch, median (slowest) | 8.1 s (25.1 s) | 3.2 s (5.9 s) | 2.4 s (3.9 s) |
+| Gold metrics batch, median (slowest) | 6.1 s (12.2 s) | 3.4 s (5.7 s) | 2.2 s (4.3 s) |
+| Last click to alert, median (slowest) | 134 s (162 s) | 126 s (130 s) | 125 s (130 s) |
+
+At least 90 seconds of the alert delay are intentional: a session closes after 1 quiet minute plus a
+30-second watermark. Afterwards, all 7,111 closed sessions matched a separate recalculation from Bronze.
+
+**Trade-off:** much larger tables would need more tasks again, through `DELTA_SNAPSHOT_PARTITIONS`.
+
+## 15. The Producer Stops When Events Cannot Be Delivered
+
+**Status:** in use
+
+**Problem:** Kafka stalled for about 19 seconds when memory was short. It recovered, but the producer kept
+believing there was no partition leader. It lost events while still reporting progress.
+
+**Decision:** refresh Kafka's metadata every 10 seconds, and exit with an error if any event is not delivered.
+The broker also waits 60 seconds before it is declared dead, because no other broker could take over.
+
+**Test:** Kafka was paused for 40 seconds. The old producer sent nothing in the 70 seconds after Kafka came
+back. The new one was sending again within 40 seconds, with no failed deliveries.
+
+**Trade-off:** the producer does not restart by itself, so a long Kafka outage needs a manual restart.
