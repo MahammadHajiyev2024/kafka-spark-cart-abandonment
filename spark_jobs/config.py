@@ -12,6 +12,7 @@ LAKEHOUSE_ROOT = os.environ.get("LAKEHOUSE_ROOT", "/app/lakehouse")
 BRONZE_EVENTS_PATH = f"{LAKEHOUSE_ROOT}/bronze/events"
 BRONZE_DLQ_PATH = f"{LAKEHOUSE_ROOT}/bronze/dlq"
 SILVER_SESSIONS_PATH = f"{LAKEHOUSE_ROOT}/silver/sessions"
+GOLD_FUNNEL_PATH = f"{LAKEHOUSE_ROOT}/gold/funnel_metrics"
 CHECKPOINT_ROOT = f"{LAKEHOUSE_ROOT}/_checkpoints"
 
 # Upper bound per micro-batch, so catching up on a backlog does not become one huge batch.
@@ -21,6 +22,10 @@ TRIGGER_INTERVAL = os.environ.get("TRIGGER_INTERVAL", "10 seconds")
 # A session ends after this much quiet time. The watermark is the extra wait for late events.
 SESSION_GAP = os.environ.get("SESSION_GAP", "15 minutes")
 WATERMARK_DELAY = os.environ.get("WATERMARK_DELAY", "10 minutes")
+
+# Gold totals are kept per window, and stay open for sessions that arrive up to an hour late.
+METRICS_WINDOW = os.environ.get("METRICS_WINDOW", "1 hour")
+METRICS_WATERMARK = os.environ.get("METRICS_WATERMARK", "1 hour")
 
 # Stateful queries keep the value from their first run; changing it needs a new checkpoint.
 SHUFFLE_PARTITIONS = os.environ.get("SHUFFLE_PARTITIONS", "4")

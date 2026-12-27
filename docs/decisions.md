@@ -137,3 +137,32 @@ even without Kafka running.
 **Decision:** use no restart policy, so the stack only runs when it is started on purpose.
 
 **Trade-off:** a crashed job stays down until someone starts it. A production setup would need a supervisor.
+
+## 11. A Purchase Counts Only for the Category That Was Bought
+
+**Status:** in use
+
+**Problem:** one session can touch several categories. Counting its purchase for all of them would make
+categories look better than they are.
+
+**Decision:** Silver records which items were bought and which were left in the cart. Gold counts a session in
+every category the shopper touched, but as converted or abandoned only in the categories of those items.
+
+**Trade-off:** Spark's saved state is larger, and conversion rates are lower than with the simple method. A
+session that touches three categories appears in three rows, so totals must not be added up across
+categories.
+
+## 12. Gold Stores Totals, Not Increments
+
+**Status:** in use
+
+**Problem:** a batch repeated after a crash must not be counted twice.
+
+**Decision:** Spark keeps a running total for each hour and category, and merges that total into the table.
+Writing the same total again has no effect.
+
+**Trade-off:** Spark has to remember the totals of recent hours. A session that reaches Gold more than about an
+hour late may be left out.
+
+**Test:** the job was killed twice while writing metrics. All 60 rows then matched a separate recalculation
+from 1,206 Silver sessions. Processing all of Silver again updated all 60 rows and changed no values.

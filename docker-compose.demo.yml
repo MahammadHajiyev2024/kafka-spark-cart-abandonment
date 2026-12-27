@@ -28,3 +28,4 @@ services:
   gold-job:
     environment:
       LAKEHOUSE_ROOT: /app/lakehouse/demo
+      METRICS_WINDOW: 5 minutes

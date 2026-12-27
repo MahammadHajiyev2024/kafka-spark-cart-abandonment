@@ -7,7 +7,13 @@ from decimal import Decimal
 import pytest
 from pyspark.sql import functions as F
 from schemas import EVENT_SCHEMA
-from transforms import build_alerts, enrich_events, read_products, sessionize
+from transforms import (
+    build_alerts,
+    build_funnel_metrics,
+    enrich_events,
+    read_products,
+    sessionize,
+)
 
 START = datetime(2026, 12, 27, 14, 0, tzinfo=UTC)
 GAP = "15 minutes"
@@ -206,3 +212,64 @@ def test_alerts_are_sent_only_for_abandoned_carts_with_a_stable_id(spark, produc
     }
     assert len({a["alert_id"] for _, a in first}) == 2
     assert sorted(a["alert_id"] for _, a in first) == sorted(a["alert_id"] for _, a in second)
+
+
+@pytest.mark.parametrize(
+    ("steps", "bought", "left"),
+    [
+        ([("add_to_cart", "P101"), ("purchase", "P101")], {"P101"}, set()),
+        (
+            [("add_to_cart", "P101"), ("add_to_cart", "P102"), ("purchase", "P101")],
+            {"P101", "P102"},
+            set(),
+        ),
+        (
+            [("add_to_cart", "P101"), ("remove_from_cart", "P101"), ("purchase", "P102")],
+            {"P102"},
+            set(),
+        ),
+        (
+            [("add_to_cart", "P101"), ("purchase", "P101"), ("add_to_cart", "P101")],
+            {"P101"},
+            {"P101"},
+        ),
+    ],
+    ids=["one", "whole_cart", "removed_item_not_bought", "bought_then_added_again"],
+)
+def test_purchase_buys_everything_in_the_cart(spark, products, steps, bought, left):
+    events = [event("ana", i, kind, product) for i, (kind, product) in enumerate(steps)][::-1]
+    (row,) = sessions(spark, products, *events)
+    assert {i["product_id"] for i in row["items_bought"]} == bought
+    assert {i["product_id"] for i in row["items_left"]} == left
+
+
+def test_funnel_counts_a_purchase_only_for_the_category_bought(spark, products):
+    catalog = {r["product_id"]: r["category"] for r in products.collect()}
+    toy = next(p for p, c in sorted(catalog.items()) if c == "Toys")
+    visits = as_frame(
+        spark,
+        [
+            event("ana", 0, "page_view"),
+            event("ana", 1, "add_to_cart", toy),
+            event("ana", 2, "purchase", toy),
+            event("bob", 0, "add_to_cart"),
+            event("bob", 1, "page_view", toy),
+            event("cat", 70, "page_view"),
+        ],
+    )
+    metrics = build_funnel_metrics(sessionize(enrich_events(visits, products), GAP), "1 hour")
+    rows = {
+        (r["hour"], r["category"]): (
+            r["total_sessions"],
+            r["converted_sessions"],
+            r["abandoned_sessions"],
+            r["conversion_rate"],
+            r["abandoned_cart_value"],
+        )
+        for r in metrics.withColumn("hour", F.date_format("window_start", "HH:mm")).collect()
+    }
+    assert rows == {
+        ("14:00", "Electronics"): (2, 0, 1, 0.0, Decimal("24.99")),
+        ("14:00", "Toys"): (2, 1, 0, 0.5, Decimal("0.00")),
+        ("15:00", "Electronics"): (1, 0, 0, 0.0, Decimal("0.00")),
+    }
