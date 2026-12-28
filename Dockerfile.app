@@ -1,5 +1,5 @@
 # Shared image for every Spark-side service: spark-master, spark-worker-1/2, producer,
-# bronze_ingest, silver_gold_job, optimize_tables (selected via docker-compose `command:`).
+# bronze_ingest, silver_job, gold_job, optimize_tables (selected via docker-compose `command:`).
 #
 # PySpark requires the driver and every executor to run an *identical* Python build. The base
 # image ships Python 3.10.12, but this project targets 3.12. Rather than fight that version
@@ -24,7 +24,7 @@ COPY . .
 RUN uv sync
 
 # Pre-warm the Ivy cache for the Kafka connector + Delta Lake jars at build time instead of on
-# first job run, so bronze_ingest/silver_gold_job don't depend on network access at startup.
+# first job run, so the jobs don't depend on network access at startup.
 RUN /opt/spark/bin/spark-submit \
     --packages org.apache.spark:spark-sql-kafka-0-10_2.13:4.1.4,io.delta:delta-spark_4.1_2.13:4.4.1 \
     --conf spark.jars.ivy=/opt/spark/.ivy2 \
