@@ -2,15 +2,11 @@
 
 [![CI](https://github.com/MahammadHajiyev2024/kafka-spark-cart-abandonment/actions/workflows/ci.yml/badge.svg)](https://github.com/MahammadHajiyev2024/kafka-spark-cart-abandonment/actions/workflows/ci.yml)
 
-A streaming pipeline that follows shoppers through an online store and detects when someone fills a
-cart but leaves without buying. It is built with Kafka, Spark Structured Streaming and Delta Lake,
+A streaming pipeline that follows simulated shoppers through an online store and detects when someone
+fills a cart but leaves without buying. It is built with Kafka, Spark Structured Streaming and Delta Lake,
 and runs locally in Docker.
 
-![Dashboard with conversion rates, cart values by category and live alerts](docs/images/dashboard.png)
-
 ## Results
-
-Measured on a 16 GB laptop with simulated shoppers:
 
 | What was tested | Result |
 |---|---|
@@ -43,26 +39,18 @@ flowchart LR
 - **Gold** calculates hourly conversion and abandonment by category, and sends an alert for each abandoned cart.
 - **Prometheus and Grafana** watch batch times and the Kafka backlog.
 
-## Engineering Highlights
+## Key Engineering Decisions
 
-- **Bad data is expected.** By default the producer sends about 8% of events late and corrupts about
-  2%. Rejected events keep their original text and a reason, so they can be investigated.
 - **Broken JSON is caught reliably.** Spark does not return null for JSON it cannot parse, so a simple
   null check lets bad events through. The parser uses Spark's corrupt-record column instead.
 - **Restarts don't lose or duplicate data.** Spark saves its position, and Delta skips a batch it has already
   written. The kill tests compared every session with a separate recalculation.
 - **Repeated alerts are recognisable.** Sending to Kafka is not exactly-once, so every alert has a stable ID
   that lets a consumer ignore repeats.
-- **Metrics can be recalculated safely.** Gold stores totals, not increments. Processing all of Silver a second
-  time rewrote every row and changed no values.
 - **Late events still count.** A session stays open long enough for a delayed purchase to arrive, so that
   shopper is not reported as having abandoned the cart.
-- **Transformations are testable.** They are kept apart from Kafka and storage code, so CI tests them
-  without a running cluster.
-- **One Docker image for every Python and Spark service.** The driver and workers always run the same
-  Python version, which PySpark requires.
 
-The reasoning and trade-offs are in [docs/decisions.md](docs/decisions.md).
+The rest, with reasoning and trade-offs, are in [docs/decisions.md](docs/decisions.md).
 
 ## Tech Stack
 
@@ -110,6 +98,10 @@ the demo tables, add the same two `-f` options as above.
 docker compose run --rm optimize-tables
 ```
 
+## Dashboard
+
+![Dashboard with conversion rates, cart values by category and live alerts](docs/images/dashboard.png)
+
 ## Monitoring
 
 ![Grafana page where the number of waiting events climbs and then drops](docs/images/monitoring.png)
@@ -152,11 +144,6 @@ uv run pytest -v
 | `seed/` | Product catalog |
 | `tests/` | Unit tests |
 | `docs/` | Design decisions and test results |
-
-## Future Work
-
-- Schema Registry with Avro. Strict validation and the dead-letter table cover the need for now.
-- A Kafka cluster with several brokers. One is enough for a local demo.
 
 ## License
 
