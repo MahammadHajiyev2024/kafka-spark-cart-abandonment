@@ -10,7 +10,12 @@ DASHBOARD = Path(__file__).resolve().parent.parent / "dashboard"
 sys.path.insert(0, str(DASHBOARD))
 
 import sources  # noqa: E402
-from metrics import by_category, conversion_over_time, summarize, unique_alerts  # noqa: E402
+from metrics import (  # noqa: E402
+    unique_alerts,
+    value_by_category,
+    value_over_time,
+    visit_outcomes,
+)
 from streamlit.testing.v1 import AppTest  # noqa: E402
 
 NOW = datetime.now(UTC).replace(microsecond=0)
@@ -43,39 +48,30 @@ def gold_frame():
     )
 
 
-def test_summary_counts_each_session_once():
-    assert summarize(sessions_frame()) == {
-        "sessions": 4,
-        "conversion_rate": 0.25,
-        "abandoned_rate": 0.5,
-        "value_left": 40.0,
-    }
+def test_outcomes_count_each_visit_once_and_add_up_to_all_of_them():
+    shares = visit_outcomes(sessions_frame())
+    assert shares == {"bought": 0.25, "abandoned": 0.5, "neither": 0.25}
 
 
-def test_summary_of_nothing_is_zero_not_an_error():
-    assert summarize(sessions_frame().head(0))["conversion_rate"] == 0
+def test_category_value_adds_up_the_time_windows():
+    values = value_by_category(gold_frame()).set_index("category")["value"]
+    assert values.to_dict() == {"Books": 12.0, "Toys": 35.5}
 
 
-def test_category_rate_is_weighted_by_sessions_not_averaged():
-    toys = by_category(gold_frame()).set_index("category").loc["Toys"]
-    assert toys["conversion_rate"] == pytest.approx(0.18)  # 18 of 100, not (10% + 90%) / 2
-    assert toys["abandoned_cart_value"] == 35.5
-
-
-def test_conversion_over_time_has_a_gap_where_there_were_no_sessions():
+def test_value_over_time_counts_only_abandoned_carts():
     frame = pd.DataFrame(
         {
             "session_end": pd.to_datetime(
-                ["2026-12-27 14:01", "2026-12-27 14:02", "2026-12-27 14:31"], utc=True
+                ["2026-12-27 14:01", "2026-12-27 14:02", "2026-12-27 14:09", "2026-12-27 14:31"],
+                utc=True,
             ),
-            "purchase_count": [1, 0, 1],
+            "estimated_cart_value": [10.0, 99.0, 5.0, 20.0],
+            "is_abandoned": [True, False, True, True],
         }
     )
-    trend = conversion_over_time(frame, "10min")
-    rates = trend["conversion_rate"]
-    assert len(trend) == 4  # 14:00, 14:10, 14:20 and 14:30
-    assert (rates.iloc[0], rates.iloc[3]) == (0.5, 1.0)
-    assert rates.iloc[1:3].isna().all()  # unknown, not zero, so the line breaks here
+    over_time = value_over_time(frame, "10min")
+    assert over_time["period"].dt.strftime("%H:%M").tolist() == ["14:00", "14:30"]
+    assert over_time["value"].tolist() == [15.0, 20.0]
 
 
 def test_repeated_alerts_are_shown_once_newest_first():
@@ -97,7 +93,7 @@ def app(monkeypatch, tmp_path):
 def test_app_explains_itself_before_there_is_data(app):
     app.run()
     assert not app.exception
-    assert "No finished sessions" in app.info[0].value
+    assert "No finished visits" in app.info[0].value
 
 
 def test_app_shows_metrics_from_the_delta_tables(app, tmp_path, monkeypatch):
@@ -113,5 +109,19 @@ def test_app_shows_metrics_from_the_delta_tables(app, tmp_path, monkeypatch):
     monkeypatch.setattr(sources, "recent_alerts", lambda: [alert, alert])
     app.run()
     assert not app.exception
-    assert [m.value for m in app.metric] == ["4", "25.0%", "50.0%", "$40.00"]
+    text = [m.value for m in app.markdown]
+    assert "**What happened to 4 visits**" in text
+    assert "**50%** Left items in the cart" in text
+    assert "**\\$48 left in carts**" in text  # the same Gold numbers as the bars below it
+    assert len(app.get("vega_lite_chart")) == 3
     assert len(app.dataframe[-1].value) == 1
+
+
+def test_app_works_when_no_cart_was_abandoned(app, tmp_path):
+    bought = sessions_frame().head(1)
+    write_deltalake(str(tmp_path / "silver" / "sessions"), bought)
+    gold = gold_frame().assign(abandoned_sessions=0, abandoned_cart_value=0.0)
+    write_deltalake(str(tmp_path / "gold" / "funnel_metrics"), gold)
+    app.run()
+    assert not app.exception
+    assert "**What happened to 1 visits**" in [m.value for m in app.markdown]
