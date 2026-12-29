@@ -2,21 +2,25 @@
 
 [![CI](https://github.com/MahammadHajiyev2024/kafka-spark-cart-abandonment/actions/workflows/ci.yml/badge.svg)](https://github.com/MahammadHajiyev2024/kafka-spark-cart-abandonment/actions/workflows/ci.yml)
 
-A streaming pipeline that follows simulated shoppers through an online store and detects when someone
-fills a cart but leaves without buying. It is built with Kafka, Spark Structured Streaming and Delta Lake,
-and runs locally in Docker.
+A streaming pipeline that detects abandoned shopping carts, built with Kafka, Spark Structured Streaming
+and Delta Lake. It runs locally in Docker.
 
-## Results
+## Overview
 
-| What was tested | Result |
-|---|---|
-| Bronze and Silver jobs killed three times each in the middle of a batch | No event or session lost or duplicated |
-| Bronze stopped for 90 seconds while events kept coming | Caught up by itself, all 107,796 events stored exactly once |
-| 30,000 events waiting after downtime | Read in batches of 10,000, caught up in about 75 seconds |
-| Slow batches, traced to an unsuitable default setting in Delta | Typical Bronze batch down from 13.3 to 3.8 seconds |
-| 1,018 small files merged in the Silver table | Reading it takes 0.13 seconds instead of about 3 |
+This pipeline finds online shoppers who add items to their cart but leave without buying. This helps the
+business see how much revenue is left in carts and send a reminder while the shopper may still be interested.
+The pipeline does this by grouping each shopper's clicks into visits, waiting until the shopper goes quiet,
+and checking whether anything is still in the cart. If so, it sends an alert. It also tracks conversion and
+abandonment by product category.
 
-How each test was done is described in [docs/decisions.md](docs/decisions.md).
+<sub><i>The shoppers and their clicks are simulated, including late and broken events added on purpose to
+test the pipeline.</i></sub>
+
+## Example
+
+A shopper adds a $24.99 mouse and an $89.99 keyboard, removes the mouse, and leaves at 10:06. After 15 quiet
+minutes, plus 10 more for late events, the visit closes at about 10:31. The keyboard is still in the cart, so
+the pipeline sends an alert for $89.99.
 
 ## Architecture
 
@@ -44,13 +48,26 @@ flowchart LR
 - **Broken JSON is caught reliably.** Spark does not return null for JSON it cannot parse, so a simple
   null check lets bad events through. The parser uses Spark's corrupt-record column instead.
 - **Restarts don't lose or duplicate data.** Spark saves its position, and Delta skips a batch it has already
-  written. The kill tests compared every session with a separate recalculation.
+  written. To test this, jobs were killed in the middle of a batch, and every session was compared with a
+  separate recalculation.
 - **Repeated alerts are recognisable.** Sending to Kafka is not exactly-once, so every alert has a stable ID
   that lets a consumer ignore repeats.
 - **Late events still count.** A session stays open long enough for a delayed purchase to arrive, so that
   shopper is not reported as having abandoned the cart.
 
 The rest, with reasoning and trade-offs, are in [docs/decisions.md](docs/decisions.md).
+
+## Results
+
+| What was tested | Result |
+|---|---|
+| Bronze and Silver jobs killed three times each in the middle of a batch | No event or session lost or duplicated |
+| Bronze stopped for 90 seconds while events kept coming | Caught up by itself, all 107,796 events stored exactly once |
+| 30,000 events waiting after downtime | Read in batches of 10,000, caught up in about 75 seconds |
+| Slow batches, traced to an unsuitable default setting in Delta | Typical Bronze batch down from 13.3 to 3.8 seconds |
+| 1,018 small files merged in the Silver table | Reading it takes 0.13 seconds instead of about 3 |
+
+How each test was done is described in [docs/decisions.md](docs/decisions.md).
 
 ## Tech Stack
 
