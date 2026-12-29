@@ -63,7 +63,7 @@
                 "value": null
               },
               {
-                "color": "#0aac23",
+                "color": "text",
                 "value": 3
               }
             ]
@@ -97,6 +97,9 @@
           "calcs": [
             "lastNotNull"
           ]
+        },
+        "text": {
+          "valueSize": 32
         }
       }
     },
@@ -136,7 +139,7 @@
             "mode": "absolute",
             "steps": [
               {
-                "color": "#0aac23",
+                "color": "text",
                 "value": null
               },
               {
@@ -157,6 +160,9 @@
           "calcs": [
             "lastNotNull"
           ]
+        },
+        "text": {
+          "valueSize": 32
         }
       }
     },
@@ -212,6 +218,9 @@
           "calcs": [
             "lastNotNull"
           ]
+        },
+        "text": {
+          "valueSize": 32
         }
       }
     },
@@ -251,7 +260,7 @@
             "mode": "absolute",
             "steps": [
               {
-                "color": "#0aac23",
+                "color": "text",
                 "value": null
               },
               {
@@ -271,6 +280,9 @@
           "calcs": [
             "lastNotNull"
           ]
+        },
+        "text": {
+          "valueSize": 32
         }
       }
     },

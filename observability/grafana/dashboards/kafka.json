@@ -35,8 +35,8 @@
       "gridPos": {
         "x": 0,
         "y": 0,
-        "w": 6,
-        "h": 4
+        "w": 8,
+        "h": 3
       },
       "targets": [
         {
@@ -63,7 +63,7 @@
                 "value": null
               },
               {
-                "color": "#0aac23",
+                "color": "text",
                 "value": 1
               }
             ]
@@ -100,6 +100,9 @@
           "calcs": [
             "lastNotNull"
           ]
+        },
+        "text": {
+          "valueSize": 32
         }
       }
     },
@@ -113,10 +116,10 @@
         "uid": "prometheus"
       },
       "gridPos": {
-        "x": 6,
+        "x": 8,
         "y": 0,
-        "w": 6,
-        "h": 4
+        "w": 8,
+        "h": 3
       },
       "targets": [
         {
@@ -143,7 +146,7 @@
                 "value": null
               },
               {
-                "color": "#0aac23",
+                "color": "text",
                 "value": 0.1
               }
             ]
@@ -160,6 +163,9 @@
           "calcs": [
             "lastNotNull"
           ]
+        },
+        "text": {
+          "valueSize": 32
         }
       }
     },
@@ -173,10 +179,10 @@
         "uid": "prometheus"
       },
       "gridPos": {
-        "x": 12,
+        "x": 16,
         "y": 0,
-        "w": 6,
-        "h": 4
+        "w": 8,
+        "h": 3
       },
       "targets": [
         {
@@ -191,7 +197,7 @@
       ],
       "fieldConfig": {
         "defaults": {
-          "unit": "short",
+          "unit": "locale",
           "color": {
             "mode": "thresholds"
           },
@@ -199,7 +205,7 @@
             "mode": "absolute",
             "steps": [
               {
-                "color": "#0aac23",
+                "color": "text",
                 "value": null
               },
               {
@@ -220,62 +226,9 @@
           "calcs": [
             "lastNotNull"
           ]
-        }
-      }
-    },
-    {
-      "id": 4,
-      "type": "stat",
-      "title": "Alerts, Last Hour",
-      "description": "Abandoned-cart alerts sent to Kafka.",
-      "datasource": {
-        "type": "prometheus",
-        "uid": "prometheus"
-      },
-      "gridPos": {
-        "x": 18,
-        "y": 0,
-        "w": 6,
-        "h": 4
-      },
-      "targets": [
-        {
-          "datasource": {
-            "type": "prometheus",
-            "uid": "prometheus"
-          },
-          "refId": "A",
-          "expr": "round(sum(delta(kafka_topic_partition_current_offset{topic=\"abandoned_carts\"}[1h])))",
-          "legendFormat": ""
-        }
-      ],
-      "fieldConfig": {
-        "defaults": {
-          "unit": "short",
-          "color": {
-            "mode": "thresholds"
-          },
-          "thresholds": {
-            "mode": "absolute",
-            "steps": [
-              {
-                "color": "text",
-                "value": null
-              }
-            ]
-          },
-          "mappings": [],
-          "decimals": 0
         },
-        "overrides": []
-      },
-      "options": {
-        "graphMode": "none",
-        "colorMode": "value",
-        "reduceOptions": {
-          "calcs": [
-            "lastNotNull"
-          ]
+        "text": {
+          "valueSize": 32
         }
       }
     },
@@ -283,14 +236,14 @@
       "id": 5,
       "type": "timeseries",
       "title": "Events Waiting for Bronze",
-      "description": "Kafka's newest position minus Bronze's. Keeps counting while Bronze is stopped.",
+      "description": "Kafka's newest position minus Bronze's. Keeps counting while Bronze is stopped, which is shown as a shaded area.",
       "datasource": {
         "type": "prometheus",
         "uid": "prometheus"
       },
       "gridPos": {
         "x": 0,
-        "y": 4,
+        "y": 3,
         "w": 24,
         "h": 10
       },
@@ -303,29 +256,90 @@
           "refId": "A",
           "expr": "clamp_min(sum(kafka_topic_partition_current_offset{topic=\"clickstream_events\"}) - sum(last_over_time(stream_kafka_position{query=\"bronze_events\"}[6h])), 0)",
           "legendFormat": "Waiting"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "refId": "S",
+          "expr": "up{instance=\"bronze-ingest:9108\"} == bool 0",
+          "legendFormat": "Bronze stopped"
         }
       ],
       "fieldConfig": {
         "defaults": {
-          "unit": "short",
+          "unit": "locale",
           "min": 0,
           "color": {
             "mode": "fixed",
-            "fixedColor": "#338ced"
+            "fixedColor": "#4f7ca3"
           },
           "custom": {
             "lineWidth": 2,
-            "fillOpacity": 0,
+            "fillOpacity": 20,
             "showPoints": "never",
             "spanNulls": false,
             "axisSoftMin": 0
           }
         },
-        "overrides": []
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Bronze stopped"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#dc3c3d"
+                }
+              },
+              {
+                "id": "min",
+                "value": 0
+              },
+              {
+                "id": "max",
+                "value": 1
+              },
+              {
+                "id": "unit",
+                "value": "none"
+              },
+              {
+                "id": "custom.axisPlacement",
+                "value": "hidden"
+              },
+              {
+                "id": "custom.lineWidth",
+                "value": 0
+              },
+              {
+                "id": "custom.fillOpacity",
+                "value": 12
+              },
+              {
+                "id": "custom.lineInterpolation",
+                "value": "stepAfter"
+              },
+              {
+                "id": "custom.hideFrom",
+                "value": {
+                  "legend": false,
+                  "tooltip": true,
+                  "viz": false
+                }
+              }
+            ]
+          }
+        ]
       },
       "options": {
         "legend": {
-          "showLegend": false,
+          "showLegend": true,
           "displayMode": "list",
           "placement": "bottom"
         },
@@ -338,16 +352,16 @@
     {
       "id": 6,
       "type": "timeseries",
-      "title": "New Events per Second",
-      "description": "A flat zero means that the producer or Kafka has stopped.",
+      "title": "Events Arriving and Events Read by Bronze, per Second",
+      "description": "Averaged over 30 seconds. Reading falls to zero while Bronze is stopped, then rises above the arrivals until it has caught up.",
       "datasource": {
         "type": "prometheus",
         "uid": "prometheus"
       },
       "gridPos": {
         "x": 0,
-        "y": 14,
-        "w": 12,
+        "y": 13,
+        "w": 24,
         "h": 9
       },
       "targets": [
@@ -357,64 +371,26 @@
             "uid": "prometheus"
           },
           "refId": "A",
-          "expr": "sum(deriv(kafka_topic_partition_current_offset{topic=\"clickstream_events\"}[1m]))",
-          "legendFormat": "Events"
-        }
-      ],
-      "fieldConfig": {
-        "defaults": {
-          "unit": "short",
-          "min": 0,
-          "color": {
-            "mode": "fixed",
-            "fixedColor": "#338ced"
-          },
-          "custom": {
-            "lineWidth": 2,
-            "fillOpacity": 0,
-            "showPoints": "never",
-            "spanNulls": false,
-            "axisSoftMin": 0
-          }
+          "expr": "sum(delta(kafka_topic_partition_current_offset{topic=\"clickstream_events\"}[30s])) / 30",
+          "legendFormat": "Arriving"
         },
-        "overrides": []
-      },
-      "options": {
-        "legend": {
-          "showLegend": false,
-          "displayMode": "list",
-          "placement": "bottom"
-        },
-        "tooltip": {
-          "mode": "multi",
-          "sort": "desc"
-        }
-      }
-    },
-    {
-      "id": 7,
-      "type": "timeseries",
-      "title": "Alerts per Minute",
-      "description": "Averaged over one minute.",
-      "datasource": {
-        "type": "prometheus",
-        "uid": "prometheus"
-      },
-      "gridPos": {
-        "x": 12,
-        "y": 14,
-        "w": 12,
-        "h": 9
-      },
-      "targets": [
         {
           "datasource": {
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "refId": "A",
-          "expr": "sum(deriv(kafka_topic_partition_current_offset{topic=\"abandoned_carts\"}[1m])) * 60",
-          "legendFormat": "Alerts"
+          "refId": "B",
+          "expr": "sum(delta(last_over_time(stream_kafka_position{query=\"bronze_events\"}[6h])[30s:5s])) / 30",
+          "legendFormat": "Read by Bronze"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "refId": "S",
+          "expr": "up{instance=\"bronze-ingest:9108\"} == bool 0",
+          "legendFormat": "Bronze stopped"
         }
       ],
       "fieldConfig": {
@@ -423,7 +399,7 @@
           "min": 0,
           "color": {
             "mode": "fixed",
-            "fixedColor": "#d28e05"
+            "fixedColor": "#4f7ca3"
           },
           "custom": {
             "lineWidth": 2,
@@ -433,11 +409,88 @@
             "axisSoftMin": 0
           }
         },
-        "overrides": []
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Arriving"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#86abc9"
+                }
+              },
+              {
+                "id": "custom.lineStyle",
+                "value": {
+                  "fill": "dash",
+                  "dash": [
+                    8,
+                    6
+                  ]
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Bronze stopped"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#dc3c3d"
+                }
+              },
+              {
+                "id": "min",
+                "value": 0
+              },
+              {
+                "id": "max",
+                "value": 1
+              },
+              {
+                "id": "unit",
+                "value": "none"
+              },
+              {
+                "id": "custom.axisPlacement",
+                "value": "hidden"
+              },
+              {
+                "id": "custom.lineWidth",
+                "value": 0
+              },
+              {
+                "id": "custom.fillOpacity",
+                "value": 12
+              },
+              {
+                "id": "custom.lineInterpolation",
+                "value": "stepAfter"
+              },
+              {
+                "id": "custom.hideFrom",
+                "value": {
+                  "legend": false,
+                  "tooltip": true,
+                  "viz": false
+                }
+              }
+            ]
+          }
+        ]
       },
       "options": {
         "legend": {
-          "showLegend": false,
+          "showLegend": true,
           "displayMode": "list",
           "placement": "bottom"
         },
