@@ -24,19 +24,7 @@ the pipeline sends an alert for $89.99.
 
 ## Architecture
 
-```mermaid
-flowchart LR
-    P[Event producer] --> K[(Kafka<br/>clickstream_events)]
-    K --> B[Bronze job]
-    B -->|valid| E[(Bronze events)]
-    B -->|rejected| D[(Dead-letter table)]
-    E --> S[Silver sessions]
-    S --> G[(Gold metrics)]
-    S --> A[(Kafka<br/>abandoned_carts)]
-    S --> U[Dashboard]
-    G --> U
-    A --> U
-```
+![Architecture: events flow from the shopper simulator through Kafka and three Spark jobs to the dashboard](docs/architecture.drawio.svg)
 
 - **Bronze** checks every event and sets bad ones aside with a reason.
 - **Silver** groups each shopper's events into sessions and flags abandoned carts.
