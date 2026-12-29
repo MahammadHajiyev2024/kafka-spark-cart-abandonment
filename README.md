@@ -109,10 +109,10 @@ docker compose run --rm optimize-tables
 
 ## Monitoring
 
-![Grafana page where the number of waiting events climbs and then drops](docs/images/monitoring.png)
+![Grafana page where waiting events climb while Bronze is stopped and drop once it has caught up](docs/images/monitoring-recovery.png)
 
-Here the Bronze job was stopped for about 90 seconds. Unread events piled up in Kafka, and Bronze caught up
-after its restart without losing any.
+Here the Bronze job was stopped for about 90 seconds. The shaded area also covers part of its restart. Unread
+events piled up in Kafka, and Bronze caught up without losing any.
 
 Monitoring is optional and uses about 300 MB of memory:
 
