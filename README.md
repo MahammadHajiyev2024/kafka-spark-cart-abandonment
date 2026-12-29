@@ -105,7 +105,7 @@ docker compose run --rm optimize-tables
 
 ## Dashboard
 
-![Dashboard showing how visits ended, the value left in carts and the latest alerts](docs/images/dashboard.png)
+![Dashboard showing how visits ended, the value left in carts and the latest alerts](docs/images/dashboard-overview.png)
 
 ## Monitoring
 

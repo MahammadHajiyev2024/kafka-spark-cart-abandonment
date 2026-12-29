@@ -16,13 +16,13 @@ RANGES = {
 }
 
 st.set_page_config(page_title="Cart Abandonment", layout="wide")
-ORANGE = "#d79b00"
+BLUE = "#4f7ca3"
 GRAY = "#808495"  # readable on both the light and the dark theme
 
 OUTCOMES = {
     "bought": ("Bought", "#5b8c4a"),
-    "abandoned": ("Left items in the cart", ORANGE),
-    "neither": ("Only browsed, or emptied the cart", "#bac8d3"),
+    "abandoned": ("Left items in the cart", BLUE),
+    "neither": ("Only browsed, or emptied the cart", "#86abc9"),
 }
 
 
@@ -68,7 +68,7 @@ def category_bars(data: pd.DataFrame) -> alt.Chart:
             axis=alt.Axis(ticks=False, domain=False, labelFontSize=14),
         ),
     )
-    bars = base.mark_bar(color=ORANGE, size=16)
+    bars = base.mark_bar(color=BLUE, size=16)
     labels = base.mark_text(align="left", dx=6, fontSize=14, color=GRAY).encode(
         text=alt.Text("value:Q", format="$,.0f")
     )
@@ -79,7 +79,7 @@ def time_bars(data: pd.DataFrame, period: str) -> alt.Chart:
     data = data.assign(until=data["period"] + pd.Timedelta(period) * 0.88)
     return (
         alt.Chart(data)
-        .mark_bar(color=ORANGE)
+        .mark_bar(color=BLUE)
         .encode(
             x=alt.X(
                 "period:T",
